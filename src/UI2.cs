@@ -165,11 +165,11 @@ namespace NetBlocker
             gAuto.Columns.Add(Col("Name", L.T("البرنامج", "Program"), 30));
             gAuto.Columns.Add(Col("Path", L.T("المسار", "Path"), 70));
             var autoCard = Card(gAuto); autoCard.Dock = DockStyle.Top; autoCard.Height = 150;
-            bAutoAdd.Click += (s, e) => { var f = PickExe(); if (f != null) SetAutoIsolate(new[] { f }, true); };
+            bAutoAdd.Click += (s, e) => { var f = PickExe(); if (f != null) AutoIsolateExes(new[] { f }, true); };
             bAutoDel.Click += (s, e) =>
             {
-                var sel = gAuto.SelectedRows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Path"].Value).ToList();
-                if (sel.Count > 0) SetAutoIsolate(sel, false);
+                var sel = gAuto.SelectedRows.Cast<DataGridViewRow>().Select(r => r.Tag as Isolation.ForcedItem).Where(x => x != null).ToList();
+                if (sel.Count > 0) SetAutoIsolate(() => sel, false);
             };
             isoBox.Controls.Add(autoCard);
             isoBox.Controls.Add(autoTb);
@@ -224,13 +224,17 @@ namespace NetBlocker
         {
             if (gAuto == null) return;
             gAuto.Rows.Clear();
-            foreach (var f in Isolation.Forced()) gAuto.Rows.Add(Path.GetFileName(f), f);
+            foreach (var f in Isolation.Forced())
+            {
+                int i = gAuto.Rows.Add((f.IsFolder ? "📁 " : "⚙ ") + Path.GetFileName(f.Path.TrimEnd('\\')), f.Path);
+                gAuto.Rows[i].Tag = f;
+            }
         }
 
-        void SetAutoIsolate(IEnumerable<string> exes, bool on)
+        // items == null → work out the items in the background from the apps/exes given.
+        void SetAutoIsolate(Func<List<Isolation.ForcedItem>> makeItems, bool on)
         {
-            var list = exes.Where(x => !string.IsNullOrEmpty(x)).ToList();
-            if (list.Count == 0) return;
+            if (busy) return;
             if (Isolation.SandboxieDir() == null)
             {
                 if (Confirm(L.T("العزل التلقائي محتاج Sandboxie-Plus (مجاني). تحب تفتح صفحة التحميل الرسمية؟ بعد ما تثبته ارجع واضغط الزرار تاني.",
@@ -238,12 +242,54 @@ namespace NetBlocker
                     Process.Start("https://github.com/sandboxie-plus/Sandboxie/releases/latest");
                 return;
             }
-            Run(L.T("جاري التعديل...", "Updating..."), () =>
+            busy = true; UseWaitCursor = true; Status("⏳ " + L.T("جاري تعديل إعدادات Sandboxie...", "Updating Sandboxie settings..."));
+            List<Isolation.ForcedItem> items = null; List<string> running = null; string error = null;
+            Task.Run(() =>
             {
-                foreach (var x in list) Isolation.SetForced(x, on);
-                return on ? L.T("✔ من دلوقتي البرنامج هيشتغل معزول تلقائياً لما تفتحه.", "✔ From now on it starts isolated automatically.")
-                          : L.T("✔ البرنامج هيشتغل عادي تاني.", "✔ It will start normally again.");
-            }, FillAuto);
+                try
+                {
+                    items = makeItems() ?? new List<Isolation.ForcedItem>();
+                    if (items.Count == 0) { error = L.T("مالقيتش ملف تشغيل للبرنامج ده.", "Couldn't find a program file to isolate."); return; }
+                    Isolation.Apply(items, on);
+                    if (on) running = Isolation.RunningOf(items);
+                }
+                catch (Exception ex) { error = ex.Message; Store.Log("ERROR auto-isolate: " + ex.Message); }
+            }).ContinueWith(t =>
+            {
+                busy = false; UseWaitCursor = false;
+                FillAuto(); FillInstalled(); FillBlocked();
+                if (error != null)
+                {
+                    Status("⚠ " + L.T("العزل التلقائي ما اتفعّلش.", "Auto-isolation was not applied."));
+                    MessageBox.Show(this, error, L.T("العزل التلقائي", "Auto-isolation"), MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, L.Ar ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
+                    return;
+                }
+                string what = string.Join("\n", items.Select(i => "  • " + i.SbieName + " = " + i.SbieValue));
+                Status(on ? L.T("✔ اتأكدت: البرنامج هيشتغل معزول تلقائياً لما تفتحه.", "✔ Verified: it will start isolated automatically.")
+                          : L.T("✔ اتأكدت: البرنامج هيشتغل عادي تاني.", "✔ Verified: it will start normally again."));
+                string msg = (on ? L.T("✔ اتضاف واتأكدت منه في إعدادات Sandboxie:\n", "✔ Added and verified in Sandboxie's settings:\n")
+                                 : L.T("✔ اتشال واتأكدت منه في إعدادات Sandboxie:\n", "✔ Removed and verified in Sandboxie's settings:\n")) + what;
+                if (on && running != null && running.Count > 0)
+                    msg += "\n\n⚠ " + L.T("البرنامج مفتوح دلوقتي (" + string.Join(", ", running) + ") وشغال برّه الصندوق. اقفله وافتحه تاني عشان يشتغل معزول.",
+                                          "It is running right now (" + string.Join(", ", running) + ") outside the box. Close it and open it again to start it isolated.");
+                MessageBox.Show(this, msg, L.T("العزل التلقائي", "Auto-isolation"), MessageBoxButtons.OK, running != null && running.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information,
+                                MessageBoxDefaultButton.Button1, L.Ar ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void AutoIsolateApps(IEnumerable<InstalledApp> apps, bool on)
+        {
+            var list = apps.ToList(); if (list.Count == 0) return;
+            SetAutoIsolate(() => on ? list.SelectMany(a => Isolation.ItemsForApp(a.Folder, a.MainExe)).ToList()
+                                    : Isolation.Forced().Where(f => list.Any(a => f.IsFolder ? string.Equals(f.Path.TrimEnd('\\'), a.Folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+                                                                                         : f.Path.StartsWith(a.Folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))).ToList(), on);
+        }
+
+        void AutoIsolateExes(IEnumerable<string> exes, bool on)
+        {
+            var list = exes.Where(x => !string.IsNullOrEmpty(x)).ToList(); if (list.Count == 0) return;
+            SetAutoIsolate(() => on ? list.SelectMany(Isolation.ItemsForExe).ToList()
+                                    : Isolation.Forced().Where(f => !f.IsFolder && list.Any(x => string.Equals(Path.GetFileName(x), f.SbieValue, StringComparison.OrdinalIgnoreCase))).ToList(), on);
         }
 
         string PickExe()

@@ -119,7 +119,7 @@ namespace NetBlocker
             int start = L.Ar ? tx + tw - wHunter - wBlock : tx;
             TextRenderer.DrawText(g, "Hunter", f1, new Point(start, ty), Theme.Text, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, "Block", f1, new Point(start + wHunter, ty), Theme.AccentHi, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "FREE  •  v2.2", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
+            TextRenderer.DrawText(g, "FREE  •  v2.2.1", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
         }
     }
 
@@ -458,18 +458,20 @@ namespace NetBlocker
             var bIso = new FlatBtn(L.T("📦  تشغيل معزول", "📦  Run isolated"), Theme.Accent);
             bIso.Click += (s, e) => { var a = SelInstalled().FirstOrDefault(); if (a?.MainExe != null) RunIsolated(a.MainExe, false); };
             var bAuto = new FlatBtn(L.T("⚡  عزل تلقائي دايماً", "⚡  Always isolate"), Theme.Accent);
-            bAuto.Click += (s, e) => SetAutoIsolate(SelInstalled().Select(x => x.MainExe), true);
+            bAuto.Click += (s, e) => AutoIsolateApps(SelInstalled(), true);
+            var bAutoOff = new FlatBtn(L.T("✖  إلغاء العزل التلقائي", "✖  Stop auto-isolation"), Theme.Neutral);
+            bAutoOff.Click += (s, e) => AutoIsolateApps(SelInstalled(), false);
             sInstalled = SearchBox(FillInstalled);
-            tb.Controls.AddRange(new Control[] { bBlock, bAllow, bIso, bAuto, bRef, bOpen });
+            tb.Controls.AddRange(new Control[] { bBlock, bAllow, bIso, bAuto, bAutoOff, bRef, bOpen });
             var sr1 = SearchRow(sInstalled);
 
             gInstalled = MakeGrid();
             gInstalled.Columns.Add(IconCol());
-            gInstalled.Columns.Add(Col("Name", L.T("البرنامج", "Application"), 30));
-            gInstalled.Columns.Add(Col("St", L.T("الحالة", "Status"), 14));
-            gInstalled.Columns.Add(Col("Pub", L.T("الناشر", "Publisher"), 18));
-            gInstalled.Columns.Add(Col("Ver", L.T("الإصدار", "Version"), 10));
-            gInstalled.Columns.Add(Col("Folder", L.T("المسار", "Location"), 34));
+            gInstalled.Columns.Add(Col("Name", L.T("البرنامج", "Application"), 26));
+            gInstalled.Columns.Add(Col("St", L.T("الحالة", "Status"), 24));
+            gInstalled.Columns.Add(Col("Pub", L.T("الناشر", "Publisher"), 15));
+            gInstalled.Columns.Add(Col("Ver", L.T("الإصدار", "Version"), 8));
+            gInstalled.Columns.Add(Col("Folder", L.T("المسار", "Location"), 27));
             gInstalled.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) ToggleInstalled(new[] { (InstalledApp)gInstalled.Rows[e.RowIndex].Tag }); };
 
             bBlock.Click += (s, e) =>
@@ -540,9 +542,11 @@ namespace NetBlocker
             {
                 if (q != "" && a.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && a.Publisher.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 int n = BlockedCount(a.Folder);
-                int i = gInstalled.Rows.Add(Icons.For(a.MainExe), a.Name, n > 0 ? L.T($"⛔ محظور ({n})", $"⛔ Blocked ({n})") : L.T("● مسموح", "● Allowed"), a.Publisher, a.Version, a.Folder);
+                bool iso = Isolation.IsFolderForced(a.Folder) || Isolation.IsForced(a.MainExe);
+                string st = (n > 0 ? L.T($"⛔ محظور ({n})", $"⛔ Blocked ({n})") : L.T("● مسموح", "● Allowed")) + (iso ? L.T("  ⚡ معزول تلقائياً", "  ⚡ Auto-isolated") : "");
+                int i = gInstalled.Rows.Add(Icons.For(a.MainExe), a.Name, st, a.Publisher, a.Version, a.Folder);
                 gInstalled.Rows[i].Tag = a;
-                gInstalled.Rows[i].Cells["St"].Style.ForeColor = n > 0 ? Theme.Red : Theme.Green;
+                gInstalled.Rows[i].Cells["St"].Style.ForeColor = n > 0 ? Theme.Red : iso ? Theme.AccentHi : Theme.Green;
                 gInstalled.Rows[i].Cells["St"].Style.Font = Theme.F(9.5f, true);
             }
             gInstalled.ResumeLayout();
@@ -567,7 +571,8 @@ namespace NetBlocker
             var menu = new ContextMenuStrip { RightToLeft = RightToLeft, BackColor = Theme.Card, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.F(10f) };
             menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
             menu.Items.Add(L.T("📦  تشغيل المحدد في Sandboxie (معزول)", "📦  Run selected in Sandboxie (isolated)"), null, (s, e) => { var p = SelBlocked().FirstOrDefault(); if (p != null) RunIsolated(p, false); });
-            menu.Items.Add(L.T("⚡  تشغيل المحدد معزول تلقائياً دايماً", "⚡  Always run selected isolated"), null, (s, e) => SetAutoIsolate(SelBlocked(), true));
+            menu.Items.Add(L.T("⚡  تشغيل المحدد معزول تلقائياً دايماً", "⚡  Always run selected isolated"), null, (s, e) => AutoIsolateExes(SelBlocked(), true));
+            menu.Items.Add(L.T("✖  إلغاء العزل التلقائي للمحدد", "✖  Stop auto-isolating selected"), null, (s, e) => AutoIsolateExes(SelBlocked(), false));
             menu.Items.Add(L.T("🖥  تشغيل المحدد في Windows Sandbox", "🖥  Run selected in Windows Sandbox"), null, (s, e) => { var p = SelBlocked().FirstOrDefault(); if (p != null) RunIsolated(p, true); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(L.T("⬆  تصدير القائمة", "⬆  Export list"), null, (s, e) => Export());
@@ -655,6 +660,7 @@ namespace NetBlocker
                 if (q != "" && e.Program.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 bool exists = File.Exists(e.Program);
                 string st = !e.Enabled ? L.T("⏸ متوقف", "⏸ Paused") : exists ? L.T("⛔ محظور", "⛔ Blocked") : L.T("⛔ محظور (غير موجود)", "⛔ Blocked (missing)");
+                if (Isolation.IsForced(e.Program)) st += L.T("  ⚡ معزول تلقائياً", "  ⚡ Auto-isolated");
                 string src = e.Source == "manual" || e.Source == "" ? L.T("يدوي", "Manual") : L.T("فولدر: ", "Folder: ") + Path.GetFileName(e.Source);
                 int i = gBlocked.Rows.Add(Icons.For(e.Program), st, Path.GetFileName(e.Program), e.Program, src);
                 gBlocked.Rows[i].Tag = e.Program;
@@ -815,7 +821,7 @@ namespace NetBlocker
             try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logoFull.Image = new Bitmap(st); } catch { }
             page.Controls.Add(logoFull);
             var about = new Label { AutoSize = false, Width = 820, Height = 60, ForeColor = Theme.Muted, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-                Text = "Hunter Block Free v2.2  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
+                Text = "Hunter Block Free v2.2.1  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
             page.Controls.Add(about);
             page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };

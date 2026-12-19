@@ -185,37 +185,192 @@ namespace NetBlocker
             p?.WaitForExit(10000);
         }
 
-        // ---- auto-isolation: Sandboxie "ForceProcess" makes Windows start the program inside the box
-        // every time it is opened (shortcut, double-click, another app...), with no extra step.
+        // ---- auto-isolation: Sandboxie ForceFolder / ForceProcess make Windows start the program inside
+        // the box every time it is opened (shortcut, double-click, another app...), with no extra step.
+        // forced.txt keeps what *we* added, one per line: "D|<folder>" (ForceFolder) or "P|<exe path>" (ForceProcess).
         static string ForcedFile => Path.Combine(Store.Dir, "forced.txt");
 
-        public static List<string> Forced()
+        public class ForcedItem
         {
-            try { return File.Exists(ForcedFile) ? File.ReadAllLines(ForcedFile).Select(x => x.Trim()).Where(x => x != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList() : new List<string>(); }
-            catch { return new List<string>(); }
+            public bool IsFolder; public string Path;
+            public string SbieName => IsFolder ? "ForceFolder" : "ForceProcess";
+            public string SbieValue => IsFolder ? Path.TrimEnd('\\') : System.IO.Path.GetFileName(Path);
+            public override string ToString() => (IsFolder ? "D|" : "P|") + Path;
         }
 
-        public static bool IsForced(string exe) => Forced().Any(x => string.Equals(x, exe, StringComparison.OrdinalIgnoreCase));
+        public class SbieException : Exception { public SbieException(string m) : base(m) { } }
 
-        static void SaveForced(List<string> l) { Directory.CreateDirectory(Store.Dir); File.WriteAllLines(ForcedFile, l); }
+        static List<ForcedItem> cache; static DateTime cacheTime;
 
-        public static void SetForced(string exe, bool on)
+        public static List<ForcedItem> Forced()
         {
-            var dir = SandboxieDir() ?? throw new Exception("Sandboxie not installed");
-            ConfigureBox(dir);
-            var l = Forced();
-            string name = Path.GetFileName(exe);
-            l.RemoveAll(x => string.Equals(x, exe, StringComparison.OrdinalIgnoreCase));
-            // ForceProcess works by file name: remove it first so it is never listed twice
-            Sbie(dir, $"delete {Box} ForceProcess {name}");
-            if (on) { l.Add(exe); Sbie(dir, $"append {Box} ForceProcess {name}"); }
-            else if (l.Any(x => string.Equals(Path.GetFileName(x), name, StringComparison.OrdinalIgnoreCase)))
-                Sbie(dir, $"append {Box} ForceProcess {name}"); // another forced program has the same file name
-            SaveForced(l);
+            try { var t = File.Exists(ForcedFile) ? File.GetLastWriteTimeUtc(ForcedFile) : DateTime.MinValue; if (cache != null && t == cacheTime) return new List<ForcedItem>(cache); cacheTime = t; } catch { }
+            var l = new List<ForcedItem>();
+            try
+            {
+                if (!File.Exists(ForcedFile)) return l;
+                foreach (var raw in File.ReadAllLines(ForcedFile))
+                {
+                    var x = raw.Trim(); if (x == "") continue;
+                    if (x.StartsWith("D|")) l.Add(new ForcedItem { IsFolder = true, Path = x.Substring(2) });
+                    else if (x.StartsWith("P|")) l.Add(new ForcedItem { Path = x.Substring(2) });
+                    else l.Add(new ForcedItem { Path = x }); // v2.2.0 format: bare exe path
+                }
+            }
+            catch { }
+            cache = l.GroupBy(i => i.ToString(), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            return new List<ForcedItem>(cache);
+        }
+
+        static void SaveForced(List<ForcedItem> l) { Directory.CreateDirectory(Store.Dir); File.WriteAllLines(ForcedFile, l.Select(i => i.ToString())); cache = null; }
+
+        /// True when this exe will be started inside the box (forced by name or inside a forced folder).
+        public static bool IsForced(string exe)
+        {
+            if (string.IsNullOrEmpty(exe)) return false;
+            string name = System.IO.Path.GetFileName(exe);
+            return Forced().Any(i => i.IsFolder ? Under(exe, i.Path) : string.Equals(System.IO.Path.GetFileName(i.Path), name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static bool IsFolderForced(string folder) =>
+            !string.IsNullOrEmpty(folder) && Forced().Any(i => i.IsFolder && string.Equals(i.Path.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+
+        static bool Under(string file, string folder)
+        {
+            string f = folder.TrimEnd('\\') + "\\";
+            return file.StartsWith(f, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Runs SbieIni.exe and returns its output; throws with the real reason when it fails.
+        static string SbieChecked(string dir, string args)
+        {
+            var psi = new ProcessStartInfo(System.IO.Path.Combine(dir, "SbieIni.exe"), args)
+            { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.Default };
+            using (var p = Process.Start(psi))
+            {
+                string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } throw new SbieException(L.T("Sandboxie ما ردّش (SbieIni اتأخر).", "Sandboxie did not respond (SbieIni timed out).")); }
+                o = (o ?? "").Trim();
+                if (p.ExitCode != 0)
+                {
+                    if (o.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0)
+                        throw new SbieException(L.T(
+                            "إعدادات Sandboxie محمية بباسورد، فمش مسموح تتعدّل من برّه.\nافتح Sandboxie-Plus ← Options ← Global Settings ← Advanced Config، وشيل علامة \"Protect the configuration with a password\" (أو اعمل التعديل من جوه Sandboxie)، وبعدين جرّب تاني.",
+                            "Sandboxie's configuration is password-protected, so it can't be changed from outside.\nOpen Sandboxie-Plus → Options → Global Settings → Advanced Config and untick \"Protect the configuration with a password\", then try again.")
+                            + "\n\n(SbieIni: " + o + ")");
+                    throw new SbieException(L.T("Sandboxie رفض التعديل", "Sandboxie refused the change") + $" (SbieIni {args.Split(' ')[0]}, exit {p.ExitCode})" + (o != "" ? ":\n" + o : "."));
+                }
+                return o;
+            }
+        }
+
+        static HashSet<string> Query(string dir, string setting)
+        {
+            string o = SbieChecked(dir, $"query {Box} {setting}");
+            // one value per line; tolerate "Setting=value" lines too
+            return new HashSet<string>(o.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim()).Select(x => x.StartsWith(setting + "=", StringComparison.OrdinalIgnoreCase) ? x.Substring(setting.Length + 1) : x)
+                .Select(x => x.Trim().Trim('"').TrimEnd('\\')).Where(x => x != ""), StringComparer.OrdinalIgnoreCase);
+        }
+
+        static string Q(string v) => v.Contains(" ") ? "\"" + v + "\"" : v;
+
+        /// Programs whose shortcuts (Start menu / desktop) point inside this folder: the exes people actually launch.
+        public static List<string> LauncherExes(string folder)
+        {
+            var res = new List<string>();
+            var roots = new[] {
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
+            object shell = null;
+            try { shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); } catch { }
+            if (shell == null) return res;
+            foreach (var r in roots.Where(Directory.Exists))
+            {
+                IEnumerable<string> lnks;
+                try { lnks = Directory.EnumerateFiles(r, "*.lnk", SearchOption.AllDirectories).ToList(); } catch { continue; }
+                foreach (var lnk in lnks)
+                {
+                    try
+                    {
+                        dynamic sc = ((dynamic)shell).CreateShortcut(lnk);
+                        string t = (string)sc.TargetPath;
+                        if (!string.IsNullOrEmpty(t) && t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Under(t, folder) && File.Exists(t)
+                            && System.IO.Path.GetFileName(t).IndexOf("unins", StringComparison.OrdinalIgnoreCase) < 0)
+                            res.Add(t);
+                    }
+                    catch { }
+                }
+            }
+            return res.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// What "always isolate" adds for an installed program: its whole folder, plus the exes its shortcuts start.
+        public static List<ForcedItem> ItemsForApp(string folder, string mainExe)
+        {
+            var l = new List<ForcedItem>();
+            if (!string.IsNullOrEmpty(folder) && !Installed.IsTooBroad(folder)) l.Add(new ForcedItem { IsFolder = true, Path = folder.TrimEnd('\\') });
+            foreach (var e in LauncherExes(folder ?? "")) l.Add(new ForcedItem { Path = e });
+            if (l.Count == 0 && !string.IsNullOrEmpty(mainExe)) l.Add(new ForcedItem { Path = mainExe });
+            return l;
+        }
+
+        public static List<ForcedItem> ItemsForExe(string exe) => new List<ForcedItem> { new ForcedItem { Path = exe } };
+
+        /// Adds or removes items in the NetBlocker box, then reads the config back. Throws if anything did not stick.
+        public static void Apply(List<ForcedItem> items, bool on)
+        {
+            var dir = SandboxieDir() ?? throw new SbieException(L.T("Sandboxie-Plus مش متثبت.", "Sandboxie-Plus is not installed."));
+            ConfigureBoxChecked(dir);
+            var saved = Forced();
+            foreach (var it in items)
+            {
+                // never list the same value twice
+                if (Query(dir, it.SbieName).Contains(it.SbieValue)) SbieChecked(dir, $"delete {Box} {it.SbieName} {Q(it.SbieValue)}");
+                saved.RemoveAll(x => x.ToString().Equals(it.ToString(), StringComparison.OrdinalIgnoreCase));
+                if (on) { SbieChecked(dir, $"append {Box} {it.SbieName} {Q(it.SbieValue)}"); saved.Add(it); }
+            }
+            // keep ForceProcess for a name that another remaining item still needs
+            if (!on)
+                foreach (var it in items.Where(i => !i.IsFolder))
+                    if (saved.Any(x => !x.IsFolder && x.SbieValue.Equals(it.SbieValue, StringComparison.OrdinalIgnoreCase)))
+                        SbieChecked(dir, $"append {Box} ForceProcess {Q(it.SbieValue)}");
             Reload(dir);
-            Activity.Add(Activity.Info, name, on ? L.T("هيشتغل دايماً جوه Sandboxie معزول تلقائياً", "Will always start inside the isolated Sandboxie box")
-                                                 : L.T("اتشال من التشغيل المعزول التلقائي", "Removed from automatic isolation"));
-            Store.Log((on ? L.T("عزل تلقائي: ", "Auto-isolate: ") : L.T("إلغاء عزل تلقائي: ", "Stop auto-isolate: ")) + exe);
+
+            // verify against what Sandboxie really has now
+            var procs = Query(dir, "ForceProcess"); var folders = Query(dir, "ForceFolder");
+            var wrong = items.Where(it =>
+            {
+                bool present = (it.IsFolder ? folders : procs).Contains(it.SbieValue);
+                bool stillNeeded = !it.IsFolder && saved.Any(x => !x.IsFolder && x.SbieValue.Equals(it.SbieValue, StringComparison.OrdinalIgnoreCase));
+                return on ? !present : (present && !stillNeeded);
+            }).ToList();
+            SaveForced(saved);
+            if (wrong.Count > 0)
+                throw new SbieException(L.T("التعديل ما اتسجلش في Sandboxie. اللي ناقص: ", "The change did not stick in Sandboxie. Missing: ")
+                                        + string.Join(", ", wrong.Select(w => w.SbieName + "=" + w.SbieValue)));
+            foreach (var it in items)
+                Activity.Add(Activity.Info, System.IO.Path.GetFileName(it.Path.TrimEnd('\\')),
+                    (on ? L.T("عزل تلقائي اتفعّل: ", "Auto-isolation on: ") : L.T("عزل تلقائي اتشال: ", "Auto-isolation off: ")) + it.SbieName + "=" + it.SbieValue);
+            Store.Log((on ? "Auto-isolate ON: " : "Auto-isolate OFF: ") + string.Join(", ", items.Select(i => i.SbieName + "=" + i.SbieValue)));
+        }
+
+        /// Running processes that belong to these items (they must be restarted to land in the box).
+        public static List<string> RunningOf(List<ForcedItem> items)
+        {
+            var res = new List<string>();
+            foreach (var pr in Process.GetProcesses())
+            {
+                try
+                {
+                    string path = Net.ProcPath(pr.Id); if (path == null) continue;
+                    if (items.Any(i => i.IsFolder ? Under(path, i.Path) : string.Equals(System.IO.Path.GetFileName(path), i.SbieValue, StringComparison.OrdinalIgnoreCase)))
+                        res.Add(System.IO.Path.GetFileName(path));
+                }
+                catch { }
+                finally { pr.Dispose(); }
+            }
+            return res.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         public static void RemoveAllForced()
@@ -223,30 +378,30 @@ namespace NetBlocker
             var dir = SandboxieDir();
             if (dir != null)
             {
-                foreach (var n in Forced().Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase)) Sbie(dir, $"delete {Box} ForceProcess {n}");
+                foreach (var it in Forced()) try { SbieChecked(dir, $"delete {Box} {it.SbieName} {Q(it.SbieValue)}"); } catch { }
                 Reload(dir);
             }
             try { File.Delete(ForcedFile); } catch { }
         }
 
+        static void ConfigureBoxChecked(string dir)
+        {
+            SbieChecked(dir, $"set {Box} Enabled y");
+            SbieChecked(dir, $"set {Box} ClosedFilePath InternetAccessDevices");
+            SbieChecked(dir, $"set {Box} NetworkAccess *,Block");
+            SbieChecked(dir, $"set {Box} BlockNetworkFiles y");
+            SbieChecked(dir, $"set {Box} BoxNameTitle y");
+            SbieChecked(dir, $"set {Box} BorderColor #FF3B3B,ttl,6");
+        }
+
         static void Reload(string dir) =>
             Process.Start(new ProcessStartInfo(Path.Combine(dir, "Start.exe"), "/reload") { UseShellExecute = false, CreateNoWindow = true })?.WaitForExit(10000);
 
-        static void ConfigureBox(string dir)
-        {
-            // idempotent: enabled box, no network at all, no access to network shares
-            Sbie(dir, $"set {Box} Enabled y");
-            Sbie(dir, $"set {Box} ClosedFilePath InternetAccessDevices");
-            Sbie(dir, $"set {Box} NetworkAccess *,Block");
-            Sbie(dir, $"set {Box} BlockNetworkFiles y");
-            Sbie(dir, $"set {Box} BoxNameTitle y");
-            Sbie(dir, $"set {Box} BorderColor #FF3B3B,ttl,6");
-        }
 
         public static void RunInSandboxie(string exe)
         {
             var dir = SandboxieDir() ?? throw new Exception("Sandboxie not installed");
-            ConfigureBox(dir); Reload(dir);
+            ConfigureBoxChecked(dir); Reload(dir);
             Process.Start(new ProcessStartInfo(Path.Combine(dir, "Start.exe"), $"/box:{Box} \"{exe}\"") { UseShellExecute = false });
             Activity.Add(Activity.Started, Path.GetFileName(exe), L.T("اشتغل جوه صندوق Sandboxie معزول من غير نت", "Launched in isolated Sandboxie box with no network"));
             Store.Log(L.T("تشغيل معزول (Sandboxie): ", "Isolated run (Sandboxie): ") + exe);
