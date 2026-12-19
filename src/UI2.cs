@@ -280,9 +280,16 @@ namespace NetBlocker
         void AutoIsolateApps(IEnumerable<InstalledApp> apps, bool on)
         {
             var list = apps.ToList(); if (list.Count == 0) return;
-            SetAutoIsolate(() => on ? list.SelectMany(a => Isolation.ItemsForApp(a.Folder, a.MainExe)).ToList()
-                                    : Isolation.Forced().Where(f => list.Any(a => f.IsFolder ? string.Equals(f.Path.TrimEnd('\\'), a.Folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-                                                                                         : f.Path.StartsWith(a.Folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))).ToList(), on);
+            if (on)
+                SetAutoIsolate(() =>
+                {
+                    // replace whatever an older version added for these apps (e.g. 2.2.1 forced the whole folder)
+                    var old = list.SelectMany(a => Isolation.ExistingForApp(a.Folder)).ToList();
+                    if (old.Count > 0) Isolation.Apply(old, false);
+                    return list.SelectMany(a => Isolation.ItemsForApp(a.Folder, a.MainExe)).ToList();
+                }, true);
+            else
+                SetAutoIsolate(() => list.SelectMany(a => Isolation.ExistingForApp(a.Folder)).ToList(), false);
         }
 
         void AutoIsolateExes(IEnumerable<string> exes, bool on)

@@ -305,14 +305,26 @@ namespace NetBlocker
             return res.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// What "always isolate" adds for an installed program: its whole folder, plus the exes its shortcuts start.
+        /// What "always isolate" adds for an installed program: the exes its shortcuts start (ForceProcess).
+        /// Anything those programs launch stays in the box automatically, so the whole folder is NOT forced:
+        /// forcing it also boxes the vendor's background services/updaters/crash reporters, which then
+        /// break the app's start-up (seen with Adobe Acrobat: CRWindowsClientService.exe).
+        /// The folder is used only when no shortcut points into it.
         public static List<ForcedItem> ItemsForApp(string folder, string mainExe)
         {
             var l = new List<ForcedItem>();
-            if (!string.IsNullOrEmpty(folder) && !Installed.IsTooBroad(folder)) l.Add(new ForcedItem { IsFolder = true, Path = folder.TrimEnd('\\') });
             foreach (var e in LauncherExes(folder ?? "")) l.Add(new ForcedItem { Path = e });
+            if (l.Count == 0 && !string.IsNullOrEmpty(folder) && !Installed.IsTooBroad(folder)) l.Add(new ForcedItem { IsFolder = true, Path = folder.TrimEnd('\\') });
             if (l.Count == 0 && !string.IsNullOrEmpty(mainExe)) l.Add(new ForcedItem { Path = mainExe });
             return l;
+        }
+
+        /// Everything we previously forced for this app (any kind), so a re-apply replaces old entries.
+        public static List<ForcedItem> ExistingForApp(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return new List<ForcedItem>();
+            string f0 = folder.TrimEnd('\\');
+            return Forced().Where(f => f.IsFolder ? string.Equals(f.Path.TrimEnd('\\'), f0, StringComparison.OrdinalIgnoreCase) : Under(f.Path, f0)).ToList();
         }
 
         public static List<ForcedItem> ItemsForExe(string exe) => new List<ForcedItem> { new ForcedItem { Path = exe } };
@@ -392,6 +404,8 @@ namespace NetBlocker
             SbieChecked(dir, $"set {Box} BlockNetworkFiles y");
             SbieChecked(dir, $"set {Box} BoxNameTitle y");
             SbieChecked(dir, $"set {Box} BorderColor #FF3B3B,ttl,6");
+            // no "SBIE1307 Program cannot access the Internet" pop-ups: blocking the internet is the point of this box
+            SbieChecked(dir, $"set {Box} NotifyInternetAccessDenied n");
         }
 
         static void Reload(string dir) =>
