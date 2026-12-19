@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    
+    <LangVersion>9.0</LangVersion>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>HunterBlock</AssemblyName>
+    <RootNamespace>NetBlocker</RootNamespace>
+    <Version>2.1.0</Version>
+    <Product>Hunter Block Free</Product>
+    <AssemblyTitle>Hunter Block Free</AssemblyTitle>
+    <Description>Block selected programs from the internet</Description>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup><EmbeddedResource Include="logo.png" LogicalName="logo.png" /><EmbeddedResource Include="logo-full.png" LogicalName="logo-full.png" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="Microsoft.CSharp" /><Reference Include="System.Windows.Forms" /><Reference Include="System.Drawing" /><Reference Include="System.Net.Http" /><Reference Include="System.Management" /><Reference Include="System.Core" /><Reference Include="System.Security" />
+  </ItemGroup>
+</Project>

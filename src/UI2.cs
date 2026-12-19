@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace NetBlocker
+{
+    partial class MainForm
+    {
+        DataGridView gAct, gDns;
+        ComboBox fApp, fType; TextBox sAct;
+        Label guardStatus; FlatBtn bGuardOn, bGuardOff;
+        List<ActivityItem> actCache = new List<ActivityItem>();
+        DateTime actStamp = DateTime.MinValue;
+
+        Label SectionTitle(string t) => new Label { Text = t, Dock = DockStyle.Top, Height = 34, Font = Theme.F(12f, true), ForeColor = Theme.Text, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft };
+        Label Note(string t, int h = 26) => new Label { Text = t, Dock = DockStyle.Top, Height = h, ForeColor = Theme.Muted, Font = Theme.F(9.5f), TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft };
+
+        // ================================================================ Activity page
+        Control BuildActivityPage()
+        {
+            var page = new Panel { BackColor = Theme.Bg };
+            var tb = Toolbar();
+            var bRef = new FlatBtn(L.T("⟳  تحديث", "⟳  Refresh"), Theme.Neutral);
+            var bExp = new FlatBtn(L.T("⬆  تصدير CSV", "⬆  Export CSV"), Theme.Neutral);
+            var bClr = new FlatBtn(L.T("🗑  مسح السجل", "🗑  Clear"), Theme.Neutral);
+            fType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190, BackColor = Theme.Card, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Margin = new Padding(10, 8, 4, 4), Font = Theme.F(10f) };
+            fApp = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, BackColor = Theme.Card, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Margin = new Padding(4, 8, 4, 4), Font = Theme.F(10f) };
+            fType.Items.Add(L.T("كل الأحداث", "All events"));
+            foreach (var t in new[] { Activity.ConnBlocked, Activity.Dns, Activity.Child, Activity.Killed, Activity.Started, Activity.Info }) fType.Items.Add(Activity.TypeName(t));
+            fType.SelectedIndex = 0;
+            fApp.Items.Add(L.T("كل البرامج", "All programs")); fApp.SelectedIndex = 0;
+            tb.Controls.AddRange(new Control[] { bRef, bExp, bClr, fType, fApp });
+            sAct = SearchBox(FillActivity);
+            var sr = SearchRow(sAct);
+
+            gAct = MakeGrid();
+            gAct.Columns.Add(Col("Time", L.T("الوقت", "Time"), 19));
+            gAct.Columns.Add(Col("Type", L.T("الحدث", "Event"), 16));
+            gAct.Columns.Add(Col("App", L.T("البرنامج", "Program"), 15));
+            gAct.Columns.Add(Col("Detail", L.T("التفاصيل", "Details"), 50));
+            gAct.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Info((string)gAct.Rows[e.RowIndex].Cells["Detail"].Value); };
+
+            fType.SelectedIndexChanged += (s, e) => FillActivity();
+            fApp.SelectedIndexChanged += (s, e) => FillActivity();
+            bRef.Click += (s, e) => LoadActivity(true);
+            bClr.Click += (s, e) => { if (Confirm(L.T("مسح سجل النشاط كله؟", "Clear the whole activity log?"))) { Activity.Clear(); LoadActivity(true); } };
+            bExp.Click += (s, e) =>
+            {
+                using (var d = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "HunterBlock-activity.csv" })
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    var sb = new StringBuilder("Time,Event,Program,Details\r\n");
+                    foreach (var a in Filtered()) sb.AppendLine(string.Join(",", new[] { a.Time.ToString("yyyy-MM-dd HH:mm:ss"), a.Type, a.App, a.Detail }.Select(x => "\"" + (x ?? "").Replace("\"", "\"\"") + "\"")));
+                    File.WriteAllText(d.FileName, sb.ToString(), new UTF8Encoding(true));
+                    Status(L.T("✔ تم التصدير.", "✔ Exported."));
+                }
+            };
+            var hint = Note(L.T("💡 السجل ده بيتملى من خدمة الحماية القصوى. لازم تكون مفعّلة من صفحة (الحماية). دبل كليك على أي سطر يوريك التفاصيل كاملة.", "💡 Filled by the Maximum-protection guard (enable it on the Protection page). Double-click a row for full details."));
+            hint.Dock = DockStyle.Bottom;
+            page.Controls.Add(Card(gAct)); page.Controls.Add(hint); page.Controls.Add(sr); page.Controls.Add(tb);
+            return page;
+        }
+
+        void LoadActivity(bool force = false)
+        {
+            if (gAct == null) return;
+            DateTime stamp = DateTime.MinValue;
+            try { stamp = File.Exists(Activity.FilePath) ? File.GetLastWriteTime(Activity.FilePath) : DateTime.MinValue; } catch { }
+            if (!force && stamp == actStamp) return;
+            actStamp = stamp;
+            Task.Run(() => Activity.Read()).ContinueWith(t =>
+            {
+                if (gAct.IsDisposed) return;
+                actCache = t.Result;
+                var sel = fApp.SelectedIndex > 0 ? (string)fApp.SelectedItem : null;
+                var apps = actCache.Select(a => a.App).Where(a => !string.IsNullOrEmpty(a)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a).ToList();
+                fApp.BeginUpdate(); fApp.Items.Clear(); fApp.Items.Add(L.T("كل البرامج", "All programs")); foreach (var a in apps) fApp.Items.Add(a);
+                fApp.SelectedIndex = sel != null && apps.Contains(sel) ? fApp.Items.IndexOf(sel) : 0; fApp.EndUpdate();
+                FillActivity();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        IEnumerable<ActivityItem> Filtered()
+        {
+            string[] types = { null, Activity.ConnBlocked, Activity.Dns, Activity.Child, Activity.Killed, Activity.Started, Activity.Info };
+            string type = fType.SelectedIndex > 0 ? types[fType.SelectedIndex] : null;
+            string app = fApp.SelectedIndex > 0 ? (string)fApp.SelectedItem : null;
+            string q = sAct.Text.Trim();
+            return actCache.Where(a => (type == null || a.Type == type) && (app == null || string.Equals(a.App, app, StringComparison.OrdinalIgnoreCase))
+                && (q == "" || (a.Detail ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || (a.App ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0));
+        }
+
+        void FillActivity()
+        {
+            if (gAct == null) return;
+            gAct.SuspendLayout(); gAct.Rows.Clear();
+            int n = 0, conns = 0, dns = 0;
+            foreach (var a in Filtered())
+            {
+                if (a.Type == Activity.ConnBlocked) conns++; if (a.Type == Activity.Dns) dns++;
+                if (n++ >= 1500) continue;
+                int i = gAct.Rows.Add(a.Time.ToString("yyyy-MM-dd  HH:mm:ss"), Activity.TypeName(a.Type), a.App, a.Detail);
+                var c = gAct.Rows[i].Cells["Type"].Style;
+                c.ForeColor = a.Type == Activity.ConnBlocked ? Theme.Red : a.Type == Activity.Dns ? Theme.AccentHi : a.Type == Activity.Killed ? Theme.Amber : a.Type == Activity.Child ? Theme.Amber : Theme.Green;
+                c.Font = Theme.F(9.5f, true);
+            }
+            gAct.ResumeLayout();
+            if (currentPage == "activity")
+                Status(L.T($"الأحداث: {n}   |   اتصالات اتمنعت: {conns}   |   مواقع DNS اتحظرت: {dns}", $"Events: {n}   |   Connections blocked: {conns}   |   DNS names sinkholed: {dns}"));
+        }
+
+        // ================================================================ Protection page
+        Control BuildProtectionPage()
+        {
+            var page = new Panel { BackColor = Theme.Bg };
+
+            // --- guard box
+            var guardBox = new Panel { Dock = DockStyle.Top, Height = 250, BackColor = Theme.Card, Padding = new Padding(18, 10, 18, 10) };
+            guardStatus = new Label { Dock = DockStyle.Top, Height = 34, Font = Theme.F(12.5f, true), TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft };
+            var gDesc = Note(L.T("خدمة بتشتغل مع الويندوز من أول ما يفتح، حتى لو Hunter Block مقفول. بتحظر طلبات DNS بتاعة البرامج المحظورة، وتحظر أي برنامج يشغّلوه، وتسجل كل اتصال اتمنع.",
+                                 "Runs with Windows from boot, even when Hunter Block is closed: sinkholes DNS names looked up by blocked programs, blocks anything they launch, and records every blocked connection."), 44);
+            var opts = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 96, FlowDirection = FlowDirection.TopDown, BackColor = Theme.Card, RightToLeft = RightToLeft, WrapContents = false };
+            CheckBox Opt(string t, bool v, Action<bool> set)
+            {
+                var c = new CheckBox { Text = t, Checked = v, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 3, 0, 3), RightToLeft = RightToLeft };
+                c.CheckedChanged += (s, e) => { set(c.Checked); Store.Log("option: " + t + " = " + c.Checked); };
+                return c;
+            }
+            opts.Controls.Add(Opt(L.T("حظر DNS: أي موقع يسأل عنه برنامج محظور يتحظر في ملف hosts", "DNS sinkhole: names looked up by blocked programs go to the hosts file"), Options.BlockDns, v => Options.BlockDns = v));
+            opts.Controls.Add(Opt(L.T("حظر تلقائي لأي برنامج يشغّله برنامج محظور", "Auto-block any program launched by a blocked program"), Options.BlockChildren, v => Options.BlockChildren = v));
+            opts.Controls.Add(Opt(L.T("إغلاق PowerShell و cmd والمتصفحات وأدوات الويندوز لو برنامج محظور شغّلها", "Kill PowerShell, cmd, browsers and Windows tools launched by a blocked program"), Options.KillHelpers, v => Options.KillHelpers = v));
+            var gBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+            bGuardOn = new FlatBtn(L.T("🛡  تفعيل الحماية القصوى", "🛡  Enable maximum protection"), Theme.Green);
+            bGuardOff = new FlatBtn(L.T("إيقاف الحماية القصوى", "Disable maximum protection"), Theme.Neutral);
+            gBtns.Controls.AddRange(new Control[] { bGuardOn, bGuardOff });
+            guardBox.Controls.Add(gBtns); guardBox.Controls.Add(opts); guardBox.Controls.Add(gDesc); guardBox.Controls.Add(guardStatus);
+
+            bGuardOn.Click += (s, e) => Run(L.T("جاري التفعيل...", "Enabling..."), () => { Guard.Install(Application.ExecutablePath); System.Threading.Thread.Sleep(2500); return L.T("✔ الحماية القصوى شغالة.", "✔ Maximum protection is running."); }, UpdateGuardStatus);
+            bGuardOff.Click += (s, e) =>
+            {
+                if (!Confirm(L.T("إيقاف الحماية القصوى؟ الحظر العادي هيفضل شغال، بس DNS والبرامج الفرعية مش هيتراقبوا.", "Disable maximum protection? Normal blocks stay, but DNS and child processes won't be watched."))) return;
+                Run(L.T("جاري الإيقاف...", "Disabling..."), () => { Guard.Uninstall(); return L.T("تم الإيقاف.", "Disabled."); }, UpdateGuardStatus);
+            };
+
+            // --- isolation box
+            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
+            var isoBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+            var bSbie = new FlatBtn(L.T("📦  تشغيل برنامج في Sandboxie", "📦  Run a program in Sandboxie"), Theme.Accent);
+            var bWsb = new FlatBtn(L.T("🖥  تشغيل في Windows Sandbox", "🖥  Run in Windows Sandbox"), Theme.Accent);
+            isoBtns.Controls.AddRange(new Control[] { bSbie, bWsb });
+            bSbie.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, false); };
+            bWsb.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, true); };
+            isoBox.Controls.Add(isoBtns);
+            isoBox.Controls.Add(Note(L.T("Sandboxie: البرنامج يشتغل في صندوق، ميقدرش يعدّل ملفاتك ولا الريجستري، ومن غير نت.   Windows Sandbox: جهاز مؤقت من غير كارت شبكة بيتمسح لما تقفله (للبرامج اللي مش محتاجة تتثبت).",
+                                         "Sandboxie: runs in a box that can't change your files or registry, with no network.   Windows Sandbox: a disposable VM with no network adapter (for portable programs)."), 44));
+            isoBox.Controls.Add(SectionTitle(L.T("العزل الكامل", "Full isolation")));
+
+            // --- DNS list
+            var dnsTb = Toolbar();
+            var bDnsDel = new FlatBtn(L.T("✔  إلغاء حظر المحدد", "✔  Unblock selected"), Theme.Green);
+            var bDnsAdd = new FlatBtn(L.T("＋  حظر موقع يدوياً", "＋  Block a domain"), Theme.Accent);
+            var bDnsRef = new FlatBtn(L.T("⟳  تحديث", "⟳  Refresh"), Theme.Neutral);
+            dnsTb.Controls.AddRange(new Control[] { bDnsAdd, bDnsDel, bDnsRef });
+            gDns = MakeGrid();
+            gDns.Columns.Add(Col("Dom", L.T("الموقع", "Domain"), 45));
+            gDns.Columns.Add(Col("App", L.T("طلبه برنامج", "Requested by"), 30));
+            gDns.Columns.Add(Col("Date", L.T("التاريخ", "Date"), 25));
+            bDnsRef.Click += (s, e) => FillDns();
+            bDnsDel.Click += (s, e) =>
+            {
+                var sel = gDns.SelectedRows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Dom"].Value).ToList(); if (sel.Count == 0) return;
+                Run(L.T("جاري التعديل...", "Updating..."), () => { Hosts.Remove(sel); return L.T("✔ تم.", "✔ Done."); }, FillDns);
+            };
+            bDnsAdd.Click += (s, e) =>
+            {
+                var d = AskText(L.T("اكتب اسم الموقع اللي عاوز تحظره (مثال: license.example.com)", "Domain to block (e.g. license.example.com)"));
+                if (string.IsNullOrWhiteSpace(d)) return;
+                if (!Hosts.IsBlockable(d)) { Info(L.T("الاسم ده مش صحيح.", "That isn't a valid domain name.")); return; }
+                Run(L.T("جاري الحظر...", "Blocking..."), () => { Hosts.Add(new[] { d }, L.T("يدوي", "manual")); return L.T("✔ تم.", "✔ Done."); }, FillDns);
+            };
+            var dnsWrap = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg, Padding = new Padding(0, 10, 0, 0) };
+            dnsWrap.Controls.Add(Card(gDns)); dnsWrap.Controls.Add(dnsTb);
+            dnsWrap.Controls.Add(Note(L.T("🔒 وضع التعلّم بدون أي تسريب: افصل النت، شغّل البرنامج المحظور واستعمله شوية، وكل المواقع اللي بيدور عليها هتتحظر هنا من غير ولا طلب واحد يخرج. بعدين رجّع النت.",
+                                          "🔒 Zero-leak learning: disconnect the internet, run the blocked program for a while, and every name it looks up lands here without a single query leaving the PC. Then reconnect."), 44));
+            dnsWrap.Controls.Add(SectionTitle(L.T("المواقع المحظورة في DNS", "Sinkholed domains (DNS)")));
+
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg };
+            var spacer1 = new Panel { Dock = DockStyle.Top, Height = 12, BackColor = Theme.Bg };
+            dnsWrap.Dock = DockStyle.Top; dnsWrap.Height = 420;
+            scroll.Controls.Add(dnsWrap); scroll.Controls.Add(spacer1); scroll.Controls.Add(isoBox); scroll.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 12, BackColor = Theme.Bg }); scroll.Controls.Add(guardBox);
+            page.Controls.Add(scroll);
+            return page;
+        }
+
+        string PickExe()
+        {
+            using (var d = new OpenFileDialog { Filter = L.T("البرامج", "Programs") + " (*.exe;*.lnk)|*.exe;*.lnk", DereferenceLinks = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })
+                return d.ShowDialog(this) == DialogResult.OK ? d.FileName : null;
+        }
+
+        void RunIsolated(string exe, bool windowsSandbox)
+        {
+            try
+            {
+                if (windowsSandbox)
+                {
+                    if (!Isolation.HasWindowsSandbox)
+                    {
+                        Info(L.T("Windows Sandbox مش مفعّل. فعّله من: Turn Windows features on or off ← Windows Sandbox (محتاج Windows Pro أو Enterprise) وبعدين اعمل ريستارت.",
+                                 "Windows Sandbox is not enabled. Turn it on in 'Turn Windows features on or off' → Windows Sandbox (Pro/Enterprise), then restart."));
+                        return;
+                    }
+                    Isolation.RunInWindowsSandbox(exe);
+                }
+                else
+                {
+                    if (Isolation.SandboxieDir() == null)
+                    {
+                        if (Confirm(L.T("Sandboxie-Plus مش متثبت. تحب تفتح صفحة التحميل الرسمية؟ بعد ما تثبته ارجع واضغط الزرار تاني.", "Sandboxie-Plus isn't installed. Open its official download page? Install it, then press this button again.")))
+                            Process.Start("https://github.com/sandboxie-plus/Sandboxie/releases/latest");
+                        return;
+                    }
+                    Isolation.RunInSandboxie(exe);
+                }
+                Status(L.T("✔ البرنامج اشتغل في بيئة معزولة.", "✔ Launched in an isolated environment."));
+            }
+            catch (Exception ex) { Info(ex.Message); }
+        }
+
+        string AskText(string prompt)
+        {
+            using (var f = new Form { Text = "Hunter Block Free", Width = 520, Height = 190, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, BackColor = Theme.Card, ForeColor = Theme.Text, RightToLeft = RightToLeft, RightToLeftLayout = L.Ar, Font = Theme.F(10f) })
+            {
+                var l = new Label { Text = prompt, Left = 16, Top = 14, Width = 470, Height = 40 };
+                var t = new TextBox { Left = 16, Top = 58, Width = 470, BackColor = Theme.Bg, ForeColor = Theme.Text, RightToLeft = RightToLeft.No };
+                var ok = new FlatBtn("OK", Theme.Accent) { Left = 16, Top = 96, DialogResult = DialogResult.OK };
+                f.Controls.AddRange(new Control[] { l, t, ok }); f.AcceptButton = ok;
+                return f.ShowDialog(this) == DialogResult.OK ? t.Text.Trim() : null;
+            }
+        }
+
+        void FillDns()
+        {
+            if (gDns == null) return;
+            Task.Run(() => Hosts.List()).ContinueWith(t =>
+            {
+                if (gDns.IsDisposed) return;
+                gDns.Rows.Clear();
+                foreach (var h in t.Result) gDns.Rows.Add(h.Domain, h.App, h.Date);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void UpdateGuardStatus()
+        {
+            if (guardStatus == null) return;
+            Task.Run(() => (Guard.IsRunning(), Guard.IsInstalled())).ContinueWith(t =>
+            {
+                if (guardStatus.IsDisposed) return;
+                var (running, installed) = t.Result;
+                if (running) { guardStatus.Text = L.T("● الحماية القصوى شغالة", "● Maximum protection is running"); guardStatus.ForeColor = Theme.Green; }
+                else if (installed) { guardStatus.Text = L.T("● متفعّلة بس مش شغالة دلوقتي (هتشتغل مع الريستارت)", "● Installed but not running (starts at next boot)"); guardStatus.ForeColor = Theme.Amber; }
+                else { guardStatus.Text = L.T("○ الحماية القصوى مقفولة", "○ Maximum protection is off"); guardStatus.ForeColor = Theme.Muted; }
+                bGuardOn.Visible = !running; bGuardOff.Visible = installed || running;
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+    }
+}
