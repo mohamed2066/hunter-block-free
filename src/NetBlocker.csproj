@@ -10,7 +10,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>HunterBlock</AssemblyName>
     <RootNamespace>NetBlocker</RootNamespace>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <Product>Hunter Block Free</Product>
     <AssemblyTitle>Hunter Block Free</AssemblyTitle>
     <Description>Block selected programs from the internet</Description>

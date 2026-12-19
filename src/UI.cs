@@ -119,7 +119,7 @@ namespace NetBlocker
             int start = L.Ar ? tx + tw - wHunter - wBlock : tx;
             TextRenderer.DrawText(g, "Hunter", f1, new Point(start, ty), Theme.Text, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, "Block", f1, new Point(start + wHunter, ty), Theme.AccentHi, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "FREE  •  v2.1", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
+            TextRenderer.DrawText(g, "FREE  •  v2.2", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
         }
     }
 
@@ -289,7 +289,7 @@ namespace NetBlocker
             pages["protection"] = BuildProtectionPage();
             pages["settings"] = BuildSettingsPage();
             foreach (var p in pages.Values) { p.Dock = DockStyle.Fill; p.Visible = false; pageHost.Controls.Add(p); }
-            foreach (var gg in new[] { gInstalled, gBlocked, gLive, gAct, gDns }) MirrorColumns(gg);
+            foreach (var gg in new[] { gInstalled, gBlocked, gLive, gAct, gDns, gAuto }) MirrorColumns(gg);
             if (Math.Abs(Theme.K - 1f) > 0.01f) { side.Scale(new SizeF(Theme.K, Theme.K)); content.Scale(new SizeF(Theme.K, Theme.K)); }
             ResumeLayout(true);
             ShowPage(currentPage);
@@ -355,6 +355,7 @@ namespace NetBlocker
                 { "settings", L.T("الإعدادات", "Settings") } }[key];
             if (key == "live" && !Demo) LoadLive();
             if (key == "activity" && !Demo) LoadActivity(true);
+            if (key == "protection" && !Demo) FillAuto();
             if (key == "protection" && !Demo) { UpdateGuardStatus(); FillDns(); }
             if (key == "installed" && installed.Count == 0 && !Demo) LoadInstalled();
         }
@@ -456,8 +457,10 @@ namespace NetBlocker
             var bOpen = new FlatBtn(L.T("📂  فتح المكان", "📂  Open location"), Theme.Neutral);
             var bIso = new FlatBtn(L.T("📦  تشغيل معزول", "📦  Run isolated"), Theme.Accent);
             bIso.Click += (s, e) => { var a = SelInstalled().FirstOrDefault(); if (a?.MainExe != null) RunIsolated(a.MainExe, false); };
+            var bAuto = new FlatBtn(L.T("⚡  عزل تلقائي دايماً", "⚡  Always isolate"), Theme.Accent);
+            bAuto.Click += (s, e) => SetAutoIsolate(SelInstalled().Select(x => x.MainExe), true);
             sInstalled = SearchBox(FillInstalled);
-            tb.Controls.AddRange(new Control[] { bBlock, bAllow, bIso, bRef, bOpen });
+            tb.Controls.AddRange(new Control[] { bBlock, bAllow, bIso, bAuto, bRef, bOpen });
             var sr1 = SearchRow(sInstalled);
 
             gInstalled = MakeGrid();
@@ -564,6 +567,7 @@ namespace NetBlocker
             var menu = new ContextMenuStrip { RightToLeft = RightToLeft, BackColor = Theme.Card, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.F(10f) };
             menu.Renderer = new ToolStripProfessionalRenderer(new DarkColors());
             menu.Items.Add(L.T("📦  تشغيل المحدد في Sandboxie (معزول)", "📦  Run selected in Sandboxie (isolated)"), null, (s, e) => { var p = SelBlocked().FirstOrDefault(); if (p != null) RunIsolated(p, false); });
+            menu.Items.Add(L.T("⚡  تشغيل المحدد معزول تلقائياً دايماً", "⚡  Always run selected isolated"), null, (s, e) => SetAutoIsolate(SelBlocked(), true));
             menu.Items.Add(L.T("🖥  تشغيل المحدد في Windows Sandbox", "🖥  Run selected in Windows Sandbox"), null, (s, e) => { var p = SelBlocked().FirstOrDefault(); if (p != null) RunIsolated(p, true); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(L.T("⬆  تصدير القائمة", "⬆  Export list"), null, (s, e) => Export());
@@ -811,7 +815,7 @@ namespace NetBlocker
             try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logoFull.Image = new Bitmap(st); } catch { }
             page.Controls.Add(logoFull);
             var about = new Label { AutoSize = false, Width = 820, Height = 60, ForeColor = Theme.Muted, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-                Text = "Hunter Block Free v2.1  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
+                Text = "Hunter Block Free v2.2  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
             page.Controls.Add(about);
             page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
@@ -868,6 +872,8 @@ namespace NetBlocker
                 new ActivityItem { Time = now.AddSeconds(-35), Type = Activity.ConnBlocked, App = "caddesign.exe", Detail = L.T("خارج ← ", "OUT → ") + "203.0.113.25:443 TCP  (updates.caddesign.example)" },
                 new ActivityItem { Time = now.AddSeconds(-40), Type = Activity.Started, App = "caddesign.exe", Detail = "PID 8812  |  C:\\Program Files\\DesignWorks\\CAD Designer\\caddesign.exe" } };
             UpdateStats(); FillBlocked(); FillInstalled(); FillActivity();
+            Directory.CreateDirectory(Store.Dir);
+            if (gAuto != null) { gAuto.Rows.Add("RemoteLink.exe", pf + "RemoteLink\\RemoteLink.exe"); gAuto.Rows.Add("PhotoStudio.exe", pf + "PhotoStudio\\PhotoStudio.exe"); }
             if (gDns != null) foreach (var d in new[] { ("telemetry.photostudio.example", "PhotoStudio.exe"), ("boot-01.net.remotelink.example", "RemoteLink.exe"), ("relay-0704c0e0.net.remotelink.example", "RemoteLink.exe"), ("updates.caddesign.example", "caddesign.exe") }) gDns.Rows.Add(d.Item1, d.Item2, now.ToString("yyyy-MM-dd HH:mm"));
             if (guardStatus != null) { guardStatus.Text = L.T("● الحماية القصوى شغالة", "● Maximum protection is running"); guardStatus.ForeColor = Theme.Green; bGuardOn.Visible = false; }
             Status(L.T("جاهز.", "Ready."));
@@ -951,6 +957,7 @@ namespace NetBlocker
                 int rc = 0;
                 try { Firewall.RemoveAll(); } catch { rc = 1; }
                 try { Hosts.RemoveAll(); } catch { rc = 1; }
+                try { Isolation.RemoveAllForced(); } catch { }
                 return rc;
             }
             if (args.Any(a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase)))

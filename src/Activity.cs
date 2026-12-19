@@ -185,17 +185,68 @@ namespace NetBlocker
             p?.WaitForExit(10000);
         }
 
-        public static void RunInSandboxie(string exe)
+        // ---- auto-isolation: Sandboxie "ForceProcess" makes Windows start the program inside the box
+        // every time it is opened (shortcut, double-click, another app...), with no extra step.
+        static string ForcedFile => Path.Combine(Store.Dir, "forced.txt");
+
+        public static List<string> Forced()
+        {
+            try { return File.Exists(ForcedFile) ? File.ReadAllLines(ForcedFile).Select(x => x.Trim()).Where(x => x != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList() : new List<string>(); }
+            catch { return new List<string>(); }
+        }
+
+        public static bool IsForced(string exe) => Forced().Any(x => string.Equals(x, exe, StringComparison.OrdinalIgnoreCase));
+
+        static void SaveForced(List<string> l) { Directory.CreateDirectory(Store.Dir); File.WriteAllLines(ForcedFile, l); }
+
+        public static void SetForced(string exe, bool on)
         {
             var dir = SandboxieDir() ?? throw new Exception("Sandboxie not installed");
-            // configure (idempotent): enabled box, no network at all, no access to network shares
+            ConfigureBox(dir);
+            var l = Forced();
+            string name = Path.GetFileName(exe);
+            l.RemoveAll(x => string.Equals(x, exe, StringComparison.OrdinalIgnoreCase));
+            // ForceProcess works by file name: remove it first so it is never listed twice
+            Sbie(dir, $"delete {Box} ForceProcess {name}");
+            if (on) { l.Add(exe); Sbie(dir, $"append {Box} ForceProcess {name}"); }
+            else if (l.Any(x => string.Equals(Path.GetFileName(x), name, StringComparison.OrdinalIgnoreCase)))
+                Sbie(dir, $"append {Box} ForceProcess {name}"); // another forced program has the same file name
+            SaveForced(l);
+            Reload(dir);
+            Activity.Add(Activity.Info, name, on ? L.T("هيشتغل دايماً جوه Sandboxie معزول تلقائياً", "Will always start inside the isolated Sandboxie box")
+                                                 : L.T("اتشال من التشغيل المعزول التلقائي", "Removed from automatic isolation"));
+            Store.Log((on ? L.T("عزل تلقائي: ", "Auto-isolate: ") : L.T("إلغاء عزل تلقائي: ", "Stop auto-isolate: ")) + exe);
+        }
+
+        public static void RemoveAllForced()
+        {
+            var dir = SandboxieDir();
+            if (dir != null)
+            {
+                foreach (var n in Forced().Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase)) Sbie(dir, $"delete {Box} ForceProcess {n}");
+                Reload(dir);
+            }
+            try { File.Delete(ForcedFile); } catch { }
+        }
+
+        static void Reload(string dir) =>
+            Process.Start(new ProcessStartInfo(Path.Combine(dir, "Start.exe"), "/reload") { UseShellExecute = false, CreateNoWindow = true })?.WaitForExit(10000);
+
+        static void ConfigureBox(string dir)
+        {
+            // idempotent: enabled box, no network at all, no access to network shares
             Sbie(dir, $"set {Box} Enabled y");
             Sbie(dir, $"set {Box} ClosedFilePath InternetAccessDevices");
             Sbie(dir, $"set {Box} NetworkAccess *,Block");
             Sbie(dir, $"set {Box} BlockNetworkFiles y");
             Sbie(dir, $"set {Box} BoxNameTitle y");
             Sbie(dir, $"set {Box} BorderColor #FF3B3B,ttl,6");
-            Process.Start(new ProcessStartInfo(Path.Combine(dir, "Start.exe"), "/reload") { UseShellExecute = false, CreateNoWindow = true })?.WaitForExit(10000);
+        }
+
+        public static void RunInSandboxie(string exe)
+        {
+            var dir = SandboxieDir() ?? throw new Exception("Sandboxie not installed");
+            ConfigureBox(dir); Reload(dir);
             Process.Start(new ProcessStartInfo(Path.Combine(dir, "Start.exe"), $"/box:{Box} \"{exe}\"") { UseShellExecute = false });
             Activity.Add(Activity.Started, Path.GetFileName(exe), L.T("اشتغل جوه صندوق Sandboxie معزول من غير نت", "Launched in isolated Sandboxie box with no network"));
             Store.Log(L.T("تشغيل معزول (Sandboxie): ", "Isolated run (Sandboxie): ") + exe);

@@ -149,13 +149,33 @@ namespace NetBlocker
             };
 
             // --- isolation box
-            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
+            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132 + 300, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
             var isoBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bSbie = new FlatBtn(L.T("📦  تشغيل برنامج في Sandboxie", "📦  Run a program in Sandboxie"), Theme.Accent);
             var bWsb = new FlatBtn(L.T("🖥  تشغيل في Windows Sandbox", "🖥  Run in Windows Sandbox"), Theme.Accent);
             isoBtns.Controls.AddRange(new Control[] { bSbie, bWsb });
             bSbie.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, false); };
             bWsb.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, true); };
+            // auto-isolation list (Sandboxie ForceProcess)
+            var autoTb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+            var bAutoAdd = new FlatBtn(L.T("＋  إضافة برنامج يشتغل معزول تلقائياً", "＋  Always run a program isolated"), Theme.Accent);
+            var bAutoDel = new FlatBtn(L.T("✖  إلغاء العزل التلقائي للمحدد", "✖  Stop auto-isolating selected"), Theme.Neutral);
+            autoTb.Controls.AddRange(new Control[] { bAutoAdd, bAutoDel });
+            gAuto = MakeGrid();
+            gAuto.Columns.Add(Col("Name", L.T("البرنامج", "Program"), 30));
+            gAuto.Columns.Add(Col("Path", L.T("المسار", "Path"), 70));
+            var autoCard = Card(gAuto); autoCard.Dock = DockStyle.Top; autoCard.Height = 150;
+            bAutoAdd.Click += (s, e) => { var f = PickExe(); if (f != null) SetAutoIsolate(new[] { f }, true); };
+            bAutoDel.Click += (s, e) =>
+            {
+                var sel = gAuto.SelectedRows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Path"].Value).ToList();
+                if (sel.Count > 0) SetAutoIsolate(sel, false);
+            };
+            isoBox.Controls.Add(autoCard);
+            isoBox.Controls.Add(autoTb);
+            isoBox.Controls.Add(Note(L.T("⚡ العزل التلقائي: البرامج دي هتشتغل جوه Sandboxie من غير نت كل مرة تفتحها بالطريقة العادية (أيقونة، دبل كليك، أي حاجة) — من غير ما تدوس أي زرار.",
+                                         "⚡ Auto-isolation: these programs start inside Sandboxie, offline, every time you open them normally (shortcut, double-click, anything) — no button needed."), 44));
+            isoBox.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Theme.Card });
             isoBox.Controls.Add(isoBtns);
             isoBox.Controls.Add(Note(L.T("Sandboxie: البرنامج يشتغل في صندوق، ميقدرش يعدّل ملفاتك ولا الريجستري، ومن غير نت.   Windows Sandbox: جهاز مؤقت من غير كارت شبكة بيتمسح لما تقفله (للبرامج اللي مش محتاجة تتثبت).",
                                          "Sandboxie: runs in a box that can't change your files or registry, with no network.   Windows Sandbox: a disposable VM with no network adapter (for portable programs)."), 44));
@@ -196,6 +216,34 @@ namespace NetBlocker
             scroll.Controls.Add(dnsWrap); scroll.Controls.Add(spacer1); scroll.Controls.Add(isoBox); scroll.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 12, BackColor = Theme.Bg }); scroll.Controls.Add(guardBox);
             page.Controls.Add(scroll);
             return page;
+        }
+
+        DataGridView gAuto;
+
+        void FillAuto()
+        {
+            if (gAuto == null) return;
+            gAuto.Rows.Clear();
+            foreach (var f in Isolation.Forced()) gAuto.Rows.Add(Path.GetFileName(f), f);
+        }
+
+        void SetAutoIsolate(IEnumerable<string> exes, bool on)
+        {
+            var list = exes.Where(x => !string.IsNullOrEmpty(x)).ToList();
+            if (list.Count == 0) return;
+            if (Isolation.SandboxieDir() == null)
+            {
+                if (Confirm(L.T("العزل التلقائي محتاج Sandboxie-Plus (مجاني). تحب تفتح صفحة التحميل الرسمية؟ بعد ما تثبته ارجع واضغط الزرار تاني.",
+                                "Auto-isolation needs Sandboxie-Plus (free). Open its official download page? Install it, then press the button again.")))
+                    Process.Start("https://github.com/sandboxie-plus/Sandboxie/releases/latest");
+                return;
+            }
+            Run(L.T("جاري التعديل...", "Updating..."), () =>
+            {
+                foreach (var x in list) Isolation.SetForced(x, on);
+                return on ? L.T("✔ من دلوقتي البرنامج هيشتغل معزول تلقائياً لما تفتحه.", "✔ From now on it starts isolated automatically.")
+                          : L.T("✔ البرنامج هيشتغل عادي تاني.", "✔ It will start normally again.");
+            }, FillAuto);
         }
 
         string PickExe()
