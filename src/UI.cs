@@ -119,7 +119,7 @@ namespace NetBlocker
             int start = L.Ar ? tx + tw - wHunter - wBlock : tx;
             TextRenderer.DrawText(g, "Hunter", f1, new Point(start, ty), Theme.Text, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, "Block", f1, new Point(start + wHunter, ty), Theme.AccentHi, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "FREE  •  v2.2.3", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
+            TextRenderer.DrawText(g, "FREE  •  v2.2.4", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
         }
     }
 
@@ -821,7 +821,7 @@ namespace NetBlocker
             try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logoFull.Image = new Bitmap(st); } catch { }
             page.Controls.Add(logoFull);
             var about = new Label { AutoSize = false, Width = 820, Height = 60, ForeColor = Theme.Muted, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-                Text = "Hunter Block Free v2.2.3  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
+                Text = "Hunter Block Free v2.2.4  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
             page.Controls.Add(about);
             page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };

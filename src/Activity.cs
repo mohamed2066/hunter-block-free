@@ -476,7 +476,7 @@ namespace NetBlocker
             SbieChecked(dir, $"set {Box} NetworkAccess *,Block");
             SbieChecked(dir, $"set {Box} BlockNetworkFiles y");
             SbieChecked(dir, $"set {Box} BoxNameTitle y");
-            SbieChecked(dir, $"set {Box} BorderColor #FF3B3B,ttl,6");
+            SbieChecked(dir, $"set {Box} BorderColor #FF3B3B,on,6");
             // no "SBIE1307 Program cannot access the Internet" pop-ups: blocking the internet is the point of this box
             SbieChecked(dir, $"set {Box} NotifyInternetAccessDenied n");
         }
