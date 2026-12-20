@@ -431,7 +431,8 @@ namespace NetBlocker
                 catch (Exception ex) { sb.AppendLine("   " + ex.Message); }
             }
 
-            foreach (var set in new[] { "ForceProcess", "ForceFolder" })
+            sb.AppendLine("SandMan/SbieCtrl " + L.T("شغال: ", "running: ") + (SandboxieUiRunning() ? "✔" : "✖  " + L.T("(البرواز الأحمر مش هيظهر من غيره)", "(no red border without it)")));
+            foreach (var set in new[] { "ForceProcess", "ForceFolder", "BorderColor", "BoxNameTitle", "Enabled" })
             {
                 try { sb.AppendLine($"SbieIni query {Box} {set}: " + string.Join(" | ", Query(dir, set))); }
                 catch (Exception ex) { sb.AppendLine($"SbieIni query {Box} {set}: ⚠ " + ex.Message.Replace("\n", " ")); }
@@ -457,6 +458,17 @@ namespace NetBlocker
             }
             return sb.ToString();
         }
+
+        /// Brings the NetBlocker box up to date (e.g. border mode) when it is in use. Quiet; for app start.
+        public static void RefreshBoxSettings()
+        {
+            var dir = SandboxieDir(); if (dir == null || Forced().Count == 0) return;
+            try { ConfigureBoxChecked(dir); Reload(dir); } catch (Exception ex) { Store.Log("Sandboxie settings refresh: " + ex.Message); }
+        }
+
+        /// The coloured border is drawn by Sandboxie's own window app (SandMan / SbieCtrl), not by the driver.
+        public static bool SandboxieUiRunning() =>
+            Process.GetProcessesByName("SandMan").Length > 0 || Process.GetProcessesByName("SbieCtrl").Length > 0;
 
         public static void RemoveAllForced()
         {

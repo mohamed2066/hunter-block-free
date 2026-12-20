@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Hunter Block Free"
 !define APPEXE  "HunterBlock.exe"
-!define VERSION "2.2.4"
+!define VERSION "2.3.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HunterBlockFree"
 !define OLDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NetBlockerPro"
 
@@ -15,7 +15,7 @@ InstallDir "$PROGRAMFILES64\Hunter Block Free"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Hunter Block Free ${VERSION}"
-VIProductVersion "2.2.4.0"
+VIProductVersion "2.3.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APPNAME} Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"

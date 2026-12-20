@@ -267,6 +267,9 @@ namespace NetBlocker
                     return;
                 }
                 string what = string.Join("\n", items.Select(i => "  • " + i.SbieName + " = " + i.SbieValue));
+                if (on && !Isolation.SandboxieUiRunning())
+                    what += "\n\n" + L.T("💡 البرواز الأحمر بيرسمه برنامج Sandboxie-Plus نفسه، وهو مش شغال دلوقتي. افتح Sandboxie-Plus من قايمة Start (هيقعد جنب الساعة) عشان البرواز يظهر. العزل شغال في الحالتين.",
+                                           "💡 The red border is drawn by the Sandboxie-Plus app, which isn't running now. Open Sandboxie-Plus from the Start menu (it sits in the tray) to see the border. Isolation works either way.");
                 Status(on ? L.T("✔ اتأكدت: البرنامج هيشتغل معزول تلقائياً لما تفتحه.", "✔ Verified: it will start isolated automatically.")
                           : L.T("✔ اتأكدت: البرنامج هيشتغل عادي تاني.", "✔ Verified: it will start normally again."));
                 string msg = (on ? L.T("✔ اتضاف واتأكدت منه في إعدادات Sandboxie:\n", "✔ Added and verified in Sandboxie's settings:\n")
@@ -277,6 +280,85 @@ namespace NetBlocker
                 MessageBox.Show(this, msg, L.T("العزل التلقائي", "Auto-isolation"), MessageBoxButtons.OK, running != null && running.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information,
                                 MessageBoxDefaultButton.Button1, L.Ar ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
             }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        // ---------------------------------------------------------------- updates
+        Panel updBanner; Label updText; FlatBtn updNow, updLater, updSkip; UpdateInfo pendingUpdate;
+
+        void BuildUpdateBanner()
+        {
+            updBanner = new Panel { Dock = DockStyle.Top, Height = 58, BackColor = Color.FromArgb(14, 46, 92), Visible = false, Padding = new Padding(14, 8, 14, 8) };
+            var btns = new FlowLayoutPanel { Dock = L.Ar ? DockStyle.Left : DockStyle.Right, Width = 470, BackColor = updBanner.BackColor, FlowDirection = L.Ar ? FlowDirection.LeftToRight : FlowDirection.RightToLeft, WrapContents = false };
+            updNow = new FlatBtn(L.T("⬇  حدّث دلوقتي", "⬇  Update now"), Theme.Green);
+            updLater = new FlatBtn(L.T("بعدين", "Later"), Theme.Neutral);
+            updSkip = new FlatBtn(L.T("تخطّي الإصدار ده", "Skip this version"), Theme.Neutral);
+            if (L.Ar) btns.Controls.AddRange(new Control[] { updSkip, updLater, updNow }); else btns.Controls.AddRange(new Control[] { updNow, updLater, updSkip });
+            updText = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Text, Font = Theme.F(10.5f, true), AutoEllipsis = true, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft };
+            updBanner.Controls.Add(updText); updBanner.Controls.Add(btns);
+            updLater.Click += (s, e) => updBanner.Visible = false;
+            updSkip.Click += (s, e) => { if (pendingUpdate != null) Updater.SkippedVersion = pendingUpdate.Version.ToString(); updBanner.Visible = false; };
+            updNow.Click += (s, e) => { if (pendingUpdate != null) InstallUpdate(pendingUpdate); };
+        }
+
+        void ShowUpdateBanner(UpdateInfo u)
+        {
+            pendingUpdate = u;
+            updText.Text = "🔔  " + L.T($"فيه إصدار جديد: {u.Version}  (عندك {Updater.CurrentText})", $"A new version is available: {u.Version}  (you have {Updater.CurrentText})")
+                           + (string.IsNullOrWhiteSpace(u.Notes) ? "" : "  —  " + u.Notes);
+            updNow.Enabled = true; updNow.Text = L.T("⬇  حدّث دلوقتي", "⬇  Update now");
+            updBanner.Visible = true;
+        }
+
+        void AutoUpdateCheck()
+        {
+            if (Demo || !Updater.DueForAutoCheck) return;
+            Task.Run(async () =>
+            {
+                await Task.Delay(8000).ConfigureAwait(false);   // let the app settle first
+                try { return await Updater.CheckAsync().ConfigureAwait(false); } catch { return null; }   // quiet: no errors on auto-check
+            }).ContinueWith(t =>
+            {
+                var u = t.Result;
+                if (u != null && u.Version.ToString() != Updater.SkippedVersion) ShowUpdateBanner(u);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void CheckForUpdates(bool manual)
+        {
+            Status("⏳ " + L.T("بشوف فيه تحديث ولا لأ...", "Checking for updates..."));
+            Task.Run(async () =>
+            {
+                try { return (await Updater.CheckAsync().ConfigureAwait(false), (string)null); }
+                catch (Exception ex) { return ((UpdateInfo)null, ex.InnerException?.Message ?? ex.Message); }
+            }).ContinueWith(t =>
+            {
+                var (u, err) = t.Result;
+                if (err != null) { Status("⚠ " + L.T("مقدرتش أتحقق من التحديثات: ", "Couldn't check for updates: ") + err); return; }
+                if (u == null) { Status(L.T("✔ عندك آخر إصدار (", "✔ You have the latest version (") + Updater.CurrentText + ")."); updBanner.Visible = false; return; }
+                Status(L.T("🔔 فيه إصدار جديد: ", "🔔 New version: ") + u.Version);
+                ShowUpdateBanner(u);   // a manual check shows it even if it was skipped before
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void InstallUpdate(UpdateInfo u)
+        {
+            if (!Confirm(L.T($"هيتحمّل الإصدار {u.Version} من الموقع الرسمي ويتفتح ملف التثبيت. البرنامج هيتقفل لوحده أثناء التثبيت، وكل الحظر والإعدادات هتفضل زي ما هي. نكمّل؟",
+                             $"Version {u.Version} will be downloaded from the official site and its installer opened. This app closes during setup; all blocks and settings are kept. Continue?"))) return;
+            updNow.Enabled = false; updLater.Enabled = false; updSkip.Enabled = false;
+            var prog = new Progress<int>(p => { updNow.Text = L.T($"⬇  {p}%", $"⬇  {p}%"); });
+            Task.Run(async () => { try { await Updater.DownloadAndRunAsync(u, prog).ConfigureAwait(false); return null; } catch (Exception ex) { return ex.InnerException?.Message ?? ex.Message; } })
+                .ContinueWith(t =>
+                {
+                    updLater.Enabled = true; updSkip.Enabled = true;
+                    if (t.Result != null)
+                    {
+                        updNow.Enabled = true; updNow.Text = L.T("⬇  حدّث دلوقتي", "⬇  Update now");
+                        if (Confirm(L.T("التحديث ما اتحمّلش: ", "The update could not be downloaded: ") + t.Result + "\n\n" + L.T("تحب تفتح الموقع وتحمّله بنفسك؟", "Open the website to download it yourself?")))
+                            try { Process.Start(Updater.SiteUrl); } catch { }
+                        return;
+                    }
+                    updText.Text = "✔  " + L.T("ملف التثبيت اتفتح — كمّل الخطوات فيه.", "The installer is open — follow its steps.");
+                }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
         void ShowDiagnostics()

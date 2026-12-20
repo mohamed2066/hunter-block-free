@@ -119,7 +119,7 @@ namespace NetBlocker
             int start = L.Ar ? tx + tw - wHunter - wBlock : tx;
             TextRenderer.DrawText(g, "Hunter", f1, new Point(start, ty), Theme.Text, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, "Block", f1, new Point(start + wHunter, ty), Theme.AccentHi, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "FREE  •  v2.2.4", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
+            TextRenderer.DrawText(g, "FREE  •  v" + Updater.CurrentText, f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
         }
     }
 
@@ -222,7 +222,7 @@ namespace NetBlocker
             };
             if (!wheelInstalled) { try { Application.AddMessageFilter(new WheelFilter()); } catch { } wheelInstalled = true; }
             BuildUI();
-            Shown += (s, e) => { if (Demo) { LoadDemo(); return; } RefreshAll(); BeginInvoke((Action)(() => { try { CheckFirewallOnStart(); } catch (Exception ex) { Store.Log("startup: " + ex.Message); } })); };
+            Shown += (s, e) => { if (Demo) { LoadDemo(); return; } RefreshAll(); BeginInvoke((Action)(() => { try { CheckFirewallOnStart(); } catch (Exception ex) { Store.Log("startup: " + ex.Message); } })); AutoUpdateCheck(); Task.Run(() => Isolation.RefreshBoxSettings()); };
         }
 
         // ---------------------------------------------------------------- layout
@@ -277,7 +277,8 @@ namespace NetBlocker
 
             pageHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg };
             status = new Label { Dock = DockStyle.Bottom, Height = 28, ForeColor = Theme.Muted, Font = Theme.F(9f), TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft };
-            content.Controls.Add(pageHost); content.Controls.Add(status); content.Controls.Add(header);
+            BuildUpdateBanner();
+            content.Controls.Add(pageHost); content.Controls.Add(status); content.Controls.Add(updBanner); content.Controls.Add(header);
 
             Controls.Add(content); Controls.Add(side);
 
@@ -813,6 +814,11 @@ namespace NetBlocker
             var bTest = new FlatBtn(L.T("🧪  تشغيل اختبار الحظر", "🧪  Run block self-test"), Theme.Accent);
             bTest.Click += (s, e) => RunSelfTest();
             page.Controls.Add(Section(L.T("اختبار حقيقي", "Live self-test"), L.T("بيجرب الحظر فعلياً على نسخة من curl: يتصل ← يتحظر ← يتأكد إن النت اتقطع ← يرجع.", "Really tests blocking with a copy of curl: connect → block → verify offline → restore."), bTest));
+            var bUpd = new FlatBtn(L.T("🔄  تحقق من التحديثات", "🔄  Check for updates"), Theme.Accent);
+            bUpd.Click += (s, e) => CheckForUpdates(true);
+            var cbUpd = new CheckBox { Text = L.T("اتحقق تلقائياً (مرة في اليوم)", "Check automatically (once a day)"), Checked = Updater.AutoCheck, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 10, 12, 0) };
+            cbUpd.CheckedChanged += (s, e) => Updater.AutoCheck = cbUpd.Checked;
+            page.Controls.Add(Section(L.T("التحديثات", "Updates"), L.T("الإصدار الحالي: ", "Current version: ") + Updater.CurrentText + L.T("   •   البرنامج بيسأل الموقع الرسمي بس عن رقم آخر إصدار، ومفيش أي بيانات عنك بتتبعت. ومفيش حاجة بتتثبت غير لما إنت تدوس.", "   •   Only asks the official site for the latest version number; nothing about you is sent, and nothing installs without your click."), bUpd, cbUpd));
             page.Controls.Add(Section(L.T("اللغة", "Language"), L.T("اختار لغة واجهة البرنامج.", "Choose the interface language."), bAr, bEn));
             page.Controls.Add(Section("Windows Firewall", L.T("Hunter Block بيعتمد على Firewall الويندوز. لازم يكون شغال على كل الشبكات.", "Hunter Block relies on Windows Firewall; it must be on for all network profiles."), bFw, bWf));
             page.Controls.Add(Section(L.T("البيانات", "Data"), L.T("السجل والفولدرات المراقَبة متحفظين في: ", "Log and watched folders are stored in: ") + Store.Dir, bData));
@@ -821,7 +827,7 @@ namespace NetBlocker
             try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logoFull.Image = new Bitmap(st); } catch { }
             page.Controls.Add(logoFull);
             var about = new Label { AutoSize = false, Width = 820, Height = 60, ForeColor = Theme.Muted, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-                Text = "Hunter Block Free v2.2.4  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
+                Text = "Hunter Block Free v" + Updater.CurrentText + "  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
             page.Controls.Add(about);
             page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
@@ -882,6 +888,7 @@ namespace NetBlocker
             if (gAuto != null) { gAuto.Rows.Add("RemoteLink.exe", pf + "RemoteLink\\RemoteLink.exe"); gAuto.Rows.Add("PhotoStudio.exe", pf + "PhotoStudio\\PhotoStudio.exe"); }
             if (gDns != null) foreach (var d in new[] { ("telemetry.photostudio.example", "PhotoStudio.exe"), ("boot-01.net.remotelink.example", "RemoteLink.exe"), ("relay-0704c0e0.net.remotelink.example", "RemoteLink.exe"), ("updates.caddesign.example", "caddesign.exe") }) gDns.Rows.Add(d.Item1, d.Item2, now.ToString("yyyy-MM-dd HH:mm"));
             if (guardStatus != null) { guardStatus.Text = L.T("● الحماية القصوى شغالة", "● Maximum protection is running"); guardStatus.ForeColor = Theme.Green; bGuardOn.Visible = false; }
+            ShowUpdateBanner(new UpdateInfo { Version = new Version(2, 4, 0), NotesAr = "تحسينات في العزل التلقائي", NotesEn = "Auto-isolation improvements" });
             Status(L.T("جاهز.", "Ready."));
         }
 
@@ -958,6 +965,14 @@ namespace NetBlocker
             if (Has("--guard")) return Guard.RunGuard();
             if (Has("--install-guard")) { try { Guard.Install(Application.ExecutablePath); return 0; } catch (Exception ex) { Store.Log("install-guard: " + ex.Message); return 1; } }
             if (Has("--uninstall-guard")) { try { Guard.Uninstall(); return 0; } catch { return 1; } }
+            if (Has("--check-update"))
+            {
+                string res;
+                try { var u = Updater.CheckAsync().GetAwaiter().GetResult(); res = u == null ? "latest " + Updater.CurrentText : "update " + u.Version + " " + u.Url + " " + u.Sha256; }
+                catch (Exception ex) { res = "error " + (ex.InnerException?.Message ?? ex.Message); }
+                try { Directory.CreateDirectory(Store.Dir); File.WriteAllText(Path.Combine(Store.Dir, "update-check.txt"), res); } catch { }
+                return 0;
+            }
             if (Has("--diag"))
             {
                 string rep; try { rep = Isolation.Diagnose(); } catch (Exception ex) { rep = ex.ToString(); }
