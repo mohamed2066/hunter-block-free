@@ -385,6 +385,79 @@ namespace NetBlocker
             return res.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        /// PIDs of processes running inside the NetBlocker box right now.
+        public static HashSet<int> BoxPids(string dir)
+        {
+            var res = new HashSet<int>();
+            try
+            {
+                var psi = new ProcessStartInfo(System.IO.Path.Combine(dir, "Start.exe"), $"/box:{Box} /listpids") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true };
+                using (var p = Process.Start(psi))
+                {
+                    string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(10000);
+                    var nums = o.Split(new[] { '\r', '\n', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(x => int.TryParse(x, out int n) ? n : -1).Where(n => n > 0).ToList();
+                    // first number is the count, the rest are PIDs
+                    if (nums.Count > 0 && nums[0] == nums.Count - 1) nums.RemoveAt(0);
+                    foreach (var n in nums) res.Add(n);
+                }
+            }
+            catch { }
+            return res;
+        }
+
+        /// Full report of the auto-isolation state, for the user to read or copy.
+        public static string Diagnose()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("Hunter Block — " + L.T("تشخيص العزل", "isolation diagnostics") + "  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine("Windows " + Environment.OSVersion.Version + (Environment.Is64BitOperatingSystem ? " x64" : " x86"));
+            var dir = SandboxieDir();
+            sb.AppendLine("Sandboxie: " + (dir ?? L.T("مش متثبت", "NOT INSTALLED")));
+            if (dir == null) return sb.ToString();
+            try { sb.AppendLine("Version: " + FileVersionInfo.GetVersionInfo(System.IO.Path.Combine(dir, "Start.exe")).ProductVersion); } catch { }
+
+            foreach (var ini in new[] { System.IO.Path.Combine(dir, "Sandboxie.ini"), System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Sandboxie.ini") }.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!File.Exists(ini)) { sb.AppendLine("ini: " + ini + "  (—)"); continue; }
+                sb.AppendLine("ini: " + ini);
+                try
+                {
+                    var lines = File.ReadAllLines(ini, Encoding.Unicode);
+                    if (!lines.Any(l => l.Contains("["))) lines = File.ReadAllLines(ini);
+                    int i = Array.FindIndex(lines, l => l.Trim().Equals("[" + Box + "]", StringComparison.OrdinalIgnoreCase));
+                    if (i < 0) sb.AppendLine("   [" + Box + "] " + L.T("مش موجود في الملف ده", "not in this file"));
+                    else for (int j = i; j < lines.Length && (j == i || !lines[j].TrimStart().StartsWith("[")); j++) if (lines[j].Trim() != "") sb.AppendLine("   " + lines[j]);
+                }
+                catch (Exception ex) { sb.AppendLine("   " + ex.Message); }
+            }
+
+            foreach (var set in new[] { "ForceProcess", "ForceFolder" })
+            {
+                try { sb.AppendLine($"SbieIni query {Box} {set}: " + string.Join(" | ", Query(dir, set))); }
+                catch (Exception ex) { sb.AppendLine($"SbieIni query {Box} {set}: ⚠ " + ex.Message.Replace("\n", " ")); }
+            }
+
+            var forced = Forced();
+            sb.AppendLine("forced.txt: " + (forced.Count == 0 ? "—" : string.Join(" | ", forced.Select(f => f.ToString()))));
+
+            var box = BoxPids(dir);
+            sb.AppendLine(L.T("عمليات جوه الصندوق: ", "Processes in the box: ") + box.Count);
+            foreach (var pr in Process.GetProcesses())
+            {
+                try
+                {
+                    string path = Net.ProcPath(pr.Id);
+                    bool inBox = box.Contains(pr.Id);
+                    bool ours = path != null && forced.Any(i => i.IsFolder ? Under(path, i.Path) : string.Equals(System.IO.Path.GetFileName(path), i.SbieValue, StringComparison.OrdinalIgnoreCase));
+                    if (inBox || ours)
+                        sb.AppendLine($"   {(inBox ? "✔ " + L.T("جوه", "IN ") : "✖ " + L.T("برّه", "OUT"))}  PID {pr.Id}  {path ?? pr.ProcessName}");
+                }
+                catch { }
+                finally { pr.Dispose(); }
+            }
+            return sb.ToString();
+        }
+
         public static void RemoveAllForced()
         {
             var dir = SandboxieDir();

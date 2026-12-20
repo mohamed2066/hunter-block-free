@@ -119,7 +119,7 @@ namespace NetBlocker
             int start = L.Ar ? tx + tw - wHunter - wBlock : tx;
             TextRenderer.DrawText(g, "Hunter", f1, new Point(start, ty), Theme.Text, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, "Block", f1, new Point(start + wHunter, ty), Theme.AccentHi, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "FREE  •  v2.2.2", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
+            TextRenderer.DrawText(g, "FREE  •  v2.2.3", f2, new Rectangle(tx, ty + h1, tw, h2), Theme.Muted, al);
         }
     }
 
@@ -821,7 +821,7 @@ namespace NetBlocker
             try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logoFull.Image = new Bitmap(st); } catch { }
             page.Controls.Add(logoFull);
             var about = new Label { AutoSize = false, Width = 820, Height = 60, ForeColor = Theme.Muted, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-                Text = "Hunter Block Free v2.2.2  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
+                Text = "Hunter Block Free v2.2.3  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
             page.Controls.Add(about);
             page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
@@ -958,6 +958,12 @@ namespace NetBlocker
             if (Has("--guard")) return Guard.RunGuard();
             if (Has("--install-guard")) { try { Guard.Install(Application.ExecutablePath); return 0; } catch (Exception ex) { Store.Log("install-guard: " + ex.Message); return 1; } }
             if (Has("--uninstall-guard")) { try { Guard.Uninstall(); return 0; } catch { return 1; } }
+            if (Has("--diag"))
+            {
+                string rep; try { rep = Isolation.Diagnose(); } catch (Exception ex) { rep = ex.ToString(); }
+                try { Directory.CreateDirectory(Store.Dir); File.WriteAllText(Path.Combine(Store.Dir, "isolation-report.txt"), rep, System.Text.Encoding.UTF8); } catch { }
+                return 0;
+            }
             if (Has("--remove-all"))
             {
                 int rc = 0;

@@ -160,7 +160,9 @@ namespace NetBlocker
             var autoTb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bAutoAdd = new FlatBtn(L.T("＋  إضافة برنامج يشتغل معزول تلقائياً", "＋  Always run a program isolated"), Theme.Accent);
             var bAutoDel = new FlatBtn(L.T("✖  إلغاء العزل التلقائي للمحدد", "✖  Stop auto-isolating selected"), Theme.Neutral);
-            autoTb.Controls.AddRange(new Control[] { bAutoAdd, bAutoDel });
+            var bDiag = new FlatBtn(L.T("🩺  تشخيص العزل", "🩺  Diagnose isolation"), Theme.Neutral);
+            bDiag.Click += (s, e) => ShowDiagnostics();
+            autoTb.Controls.AddRange(new Control[] { bAutoAdd, bAutoDel, bDiag });
             gAuto = MakeGrid();
             gAuto.Columns.Add(Col("Name", L.T("البرنامج", "Program"), 30));
             gAuto.Columns.Add(Col("Path", L.T("المسار", "Path"), 70));
@@ -274,6 +276,29 @@ namespace NetBlocker
                                           "It is running right now (" + string.Join(", ", running) + ") outside the box. Close it and open it again to start it isolated.");
                 MessageBox.Show(this, msg, L.T("العزل التلقائي", "Auto-isolation"), MessageBoxButtons.OK, running != null && running.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information,
                                 MessageBoxDefaultButton.Button1, L.Ar ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        void ShowDiagnostics()
+        {
+            if (busy) return;
+            busy = true; UseWaitCursor = true; Status("⏳ " + L.T("جاري التشخيص...", "Diagnosing..."));
+            Task.Run(() => { try { return Isolation.Diagnose(); } catch (Exception ex) { return ex.ToString(); } }).ContinueWith(t =>
+            {
+                busy = false; UseWaitCursor = false; Status("");
+                string text = t.Result;
+                try { File.WriteAllText(Path.Combine(Store.Dir, "isolation-report.txt"), text, Encoding.UTF8); } catch { }
+                using (var f = new Form { Text = L.T("تشخيص العزل", "Isolation diagnostics"), Width = Theme.Px(900), Height = Theme.Px(620), StartPosition = FormStartPosition.CenterParent, BackColor = Theme.Bg, ShowIcon = false })
+                {
+                    var tb = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n"),
+                                           BackColor = Theme.Card, ForeColor = Theme.Text, Font = new Font("Consolas", 10f), BorderStyle = BorderStyle.None };
+                    var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Theme.Px(52), BackColor = Theme.Bg, Padding = new Padding(8) };
+                    var bCopy = new FlatBtn(L.T("📋  نسخ التقرير", "📋  Copy report"), Theme.Accent);
+                    bCopy.Click += (s2, e2) => { try { Clipboard.SetText(text); bCopy.Text = L.T("✔ اتنسخ", "✔ Copied"); } catch { } };
+                    bar.Controls.Add(bCopy);
+                    f.Controls.Add(tb); f.Controls.Add(bar);
+                    f.ShowDialog(this);
+                }
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
