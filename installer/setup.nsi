@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Hunter Block Free"
 !define APPEXE  "HunterBlock.exe"
-!define VERSION "2.3.0"
+!define VERSION "2.4.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HunterBlockFree"
 !define OLDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NetBlockerPro"
 
@@ -15,7 +15,7 @@ InstallDir "$PROGRAMFILES64\Hunter Block Free"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Hunter Block Free ${VERSION}"
-VIProductVersion "2.3.0.0"
+VIProductVersion "2.4.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APPNAME} Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
@@ -48,6 +48,14 @@ LangString SecMain ${LANG_ARABIC} "البرنامج (مطلوب)"
 LangString SecMain ${LANG_ENGLISH} "Program (required)"
 LangString SecGuard ${LANG_ARABIC} "الحماية القصوى (حظر DNS + البرامج الفرعية + سجل الاتصالات)"
 LangString SecGuard ${LANG_ENGLISH} "Maximum protection (DNS + child processes + connection log)"
+LangString SecSbie ${LANG_ARABIC} "Sandboxie Classic 5.74.2 (للعزل التلقائي — مجاني ومفتوح المصدر)"
+LangString SecSbie ${LANG_ENGLISH} "Sandboxie Classic 5.74.2 (for auto-isolation — free, open source)"
+LangString SbieHave ${LANG_ARABIC} "Sandboxie متثبت قبل كده ✔"
+LangString SbieHave ${LANG_ENGLISH} "Sandboxie is already installed ✔"
+LangString SbieInst ${LANG_ARABIC} "جاري تثبيت Sandboxie Classic..."
+LangString SbieInst ${LANG_ENGLISH} "Installing Sandboxie Classic..."
+LangString SbieFail ${LANG_ARABIC} "تثبيت Sandboxie ما كملش (كود: $0). البرنامج هيشتغل عادي، بس العزل التلقائي محتاج Sandboxie. ممكن تشغّل ملف التثبيت تاني بعد ريستارت."
+LangString SbieFail ${LANG_ENGLISH} "Sandboxie setup did not complete (code: $0). Hunter Block works, but auto-isolation needs Sandboxie. You can run this setup again after a restart."
 LangString SecDesk ${LANG_ARABIC} "اختصار على سطح المكتب"
 LangString SecDesk ${LANG_ENGLISH} "Desktop shortcut"
 LangString NetCheck ${LANG_ARABIC} "التأكد من وجود .NET Framework 4.8..."
@@ -172,6 +180,28 @@ Section "$(SecMain)" SEC_MAIN
   WriteRegDWORD HKLM "${UNINSTKEY}" "EstimatedSize" 400
 SectionEnd
 
+Section "$(SecSbie)" SEC_SBIE
+  ; skip when any Sandboxie (Classic or Plus) is already installed: its service is present
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\SbieSvc" "ImagePath"
+  StrCmp $0 "" 0 sbie_have
+  DetailPrint "$(SbieInst)"
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\Sandboxie-Classic-x64-v5.74.2.exe" "vendor\Sandboxie-Classic-x64-v5.74.2.exe"
+  ExecWait '"$PLUGINSDIR\Sandboxie-Classic-x64-v5.74.2.exe" /install /S' $0
+  DetailPrint "Sandboxie setup exit code: $0"
+  ReadRegStr $1 HKLM "SYSTEM\CurrentControlSet\Services\SbieSvc" "ImagePath"
+  StrCmp $1 "" 0 sbie_done
+  MessageBox MB_ICONEXCLAMATION|MB_OK "$(SbieFail)" /SD IDOK
+  Goto sbie_done
+sbie_have:
+  DetailPrint "$(SbieHave)"
+sbie_done:
+  SetOutPath "$INSTDIR\licenses"
+  File "/oname=Sandboxie-GPLv3.txt" "vendor\Sandboxie-LICENSE.txt"
+  File "/oname=Sandboxie-README.md" "vendor\README.md"
+  SetOutPath "$INSTDIR"
+SectionEnd
+
 Section "$(SecGuard)" SEC_GUARD
   DetailPrint "Hunter Block Guard..."
   nsExec::ExecToLog '"$INSTDIR\${APPEXE}" --install-guard'
@@ -191,6 +221,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${APPEXE}"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\Uninstall.exe"
+  RMDir /r "$INSTDIR\licenses"
   RMDir "$INSTDIR"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"

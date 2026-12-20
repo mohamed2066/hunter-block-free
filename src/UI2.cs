@@ -239,9 +239,9 @@ namespace NetBlocker
             if (busy) return;
             if (Isolation.SandboxieDir() == null)
             {
-                if (Confirm(L.T("العزل التلقائي محتاج Sandboxie-Plus (مجاني). تحب تفتح صفحة التحميل الرسمية؟ بعد ما تثبته ارجع واضغط الزرار تاني.",
-                                "Auto-isolation needs Sandboxie-Plus (free). Open its official download page? Install it, then press the button again.")))
-                    Process.Start("https://github.com/sandboxie-plus/Sandboxie/releases/latest");
+                if (Confirm(L.T("العزل التلقائي محتاج Sandboxie، وهو مش متثبت. شغّل ملف تثبيت Hunter Block تاني وسيب علامة \"Sandboxie Classic\" متعلّمة، وهو هيثبّته لوحده. تحب تفتح صفحة التحميل؟",
+                                "Auto-isolation needs Sandboxie, which is not installed. Run the Hunter Block setup again with \"Sandboxie Classic\" ticked and it installs it for you. Open the download page?")))
+                    Process.Start(Updater.SiteUrl);
                 return;
             }
             busy = true; UseWaitCursor = true; Status("⏳ " + L.T("جاري تعديل إعدادات Sandboxie...", "Updating Sandboxie settings..."));
@@ -268,8 +268,8 @@ namespace NetBlocker
                 }
                 string what = string.Join("\n", items.Select(i => "  • " + i.SbieName + " = " + i.SbieValue));
                 if (on && !Isolation.SandboxieUiRunning())
-                    what += "\n\n" + L.T("💡 البرواز الأحمر بيرسمه برنامج Sandboxie-Plus نفسه، وهو مش شغال دلوقتي. افتح Sandboxie-Plus من قايمة Start (هيقعد جنب الساعة) عشان البرواز يظهر. العزل شغال في الحالتين.",
-                                           "💡 The red border is drawn by the Sandboxie-Plus app, which isn't running now. Open Sandboxie-Plus from the Start menu (it sits in the tray) to see the border. Isolation works either way.");
+                    what += "\n\n" + L.T("💡 البرواز الأحمر بيرسمه برنامج Sandboxie نفسه (Sandboxie Control)، وهو مش شغال دلوقتي. افتحه من قايمة Start (هيقعد جنب الساعة) عشان البرواز يظهر. العزل شغال في الحالتين.",
+                                           "💡 The red border is drawn by the Sandboxie app (Sandboxie Control), which isn't running now. Open it from the Start menu (it sits in the tray) to see the border. Isolation works either way.");
                 Status(on ? L.T("✔ اتأكدت: البرنامج هيشتغل معزول تلقائياً لما تفتحه.", "✔ Verified: it will start isolated automatically.")
                           : L.T("✔ اتأكدت: البرنامج هيشتغل عادي تاني.", "✔ Verified: it will start normally again."));
                 string msg = (on ? L.T("✔ اتضاف واتأكدت منه في إعدادات Sandboxie:\n", "✔ Added and verified in Sandboxie's settings:\n")
@@ -430,8 +430,8 @@ namespace NetBlocker
                 {
                     if (Isolation.SandboxieDir() == null)
                     {
-                        if (Confirm(L.T("Sandboxie-Plus مش متثبت. تحب تفتح صفحة التحميل الرسمية؟ بعد ما تثبته ارجع واضغط الزرار تاني.", "Sandboxie-Plus isn't installed. Open its official download page? Install it, then press this button again.")))
-                            Process.Start("https://github.com/sandboxie-plus/Sandboxie/releases/latest");
+                        if (Confirm(L.T("Sandboxie مش متثبت. شغّل ملف تثبيت Hunter Block تاني وسيب علامة \"Sandboxie Classic\" متعلّمة وهو هيثبّته لوحده. تحب تفتح صفحة التحميل؟", "Sandboxie isn't installed. Run the Hunter Block setup again with \"Sandboxie Classic\" ticked and it installs it for you. Open the download page?")))
+                            Process.Start(Updater.SiteUrl);
                         return;
                     }
                     Isolation.RunInSandboxie(exe);
