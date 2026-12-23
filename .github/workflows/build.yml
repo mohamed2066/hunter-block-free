@@ -1,0 +1,47 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build app (.NET Framework 4.8)
+        run: dotnet build src/NetBlocker.csproj -c Release -nologo
+
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Push-Location installer
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 setup.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Get-FileHash dist\*.exe -Algorithm SHA256 | Format-List
+
+      - name: Upload unsigned build
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: HunterBlockFree-unsigned
+          path: |
+            src/bin/Release/net48/HunterBlock.exe
+            dist/*.exe
+          if-no-files-found: error
+
+      # After SignPath Foundation approves the project, add the signing step here
+      # (signpath/github-action-submit-signing-request with the organization id,
+      # project slug and signing policy they assign, plus the SIGNPATH_API_TOKEN secret).

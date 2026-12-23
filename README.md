@@ -6,6 +6,7 @@
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1684ff">
 <img src="https://img.shields.io/badge/.NET%20Framework-4.8-4fb3ff">
 <img src="https://img.shields.io/badge/price-free-10b981">
+<img src="https://img.shields.io/badge/license-GPLv3-blue">
 </p>
 
 <p align="center"><img src="docs/shot-blocked.webp" width="820"></p>
@@ -14,38 +15,58 @@
 
 | | |
 |---|---|
-| **حظر أي برنامج** — من قايمة البرامج المتثبتة أو فولدر كامل | **Block any program** — from installed apps or a whole folder |
-| **حماية قصوى** — حارس بيشتغل من البوت كـ SYSTEM | **Maximum protection** — boot-time SYSTEM guard |
-| **منع تسريب DNS** — الدومينات بتتحول لـ 0.0.0.0 | **No DNS leaks** — requested domains are sinkholed |
-| **البرامج الفرعية** — أي برنامج يفتحه البرنامج المحظور بيتحظر | **Child processes** — anything a blocked app launches is blocked |
+| **حظر البرامج اللي انت تختارها بس** — من قايمة البرامج المتثبتة أو فولدر كامل، وبيستخدم Windows Firewall | **Blocks only what you choose** — from installed apps or a whole folder, via Windows Firewall |
+| **عزل تلقائي** — البرنامج يفتح جوه Sandboxie من غير نت كل مرة | **Auto-isolation** — the program always starts inside Sandboxie, offline |
+| **طباعة وحفظ PDF** من البرامج المعزولة والنت مقفول | **Printing & Print-to-PDF** from isolated programs, internet stays blocked |
 | **سجل نشاط** — كل محاولة اتصال اتمنعت، وتصدير CSV | **Activity log** — every blocked attempt, CSV export |
-| **تشغيل معزول** — Sandboxie / Windows Sandbox | **Isolated run** — Sandboxie / Windows Sandbox |
-| **اختبار حقيقي مدمج** من 10 خطوات | **Built-in 10-step real test** |
-| عربي و English · للأدمن بس | Arabic & English · admin only |
+| **إضافات اختيارية** (مقفولة لحد ما تفعّلها): حظر DNS، حظر البرامج الفرعية | **Optional extras** (off until you enable them): DNS sinkhole, child-process blocking |
+| **اختبار حقيقي مدمج** وتشخيص للعزل | **Built-in real test** and isolation diagnostics |
+| تحديثات من جوه البرنامج بضغطة، بعد التأكد من بصمة الملف (SHA-256) | In-app updates, verified by SHA-256 |
+| عربي و English | Arabic & English |
 
 ## التحميل · Download
 
-حمّل ملف التثبيت من صفحة **[Releases](../../releases/latest)**. ملف التثبيت بيثبّت .NET Framework 4.8 تلقائيًا لو مش موجود.
+**https://hunterblockapp.github.io** — ملف التثبيت بيثبّت .NET Framework 4.8 لو مش موجود، و Sandboxie Classic (GPLv3) للعزل لو مش متثبت.
 
-> ويندوز ممكن يظهر تحذير SmartScreen لأن البرنامج لسه مش موقّع رقميًا: اضغط **More info ← Run anyway**.
+The installer adds .NET Framework 4.8 if missing, and Sandboxie Classic (GPLv3) for isolation if not already installed.
 
 ## البناء من السورس · Build from source
 
+Every push is built on GitHub Actions (`.github/workflows/build.yml`). Locally:
+
 ```bash
 cd src && dotnet build -c Release          # → src/bin/Release/net48/HunterBlock.exe
-cd ../installer && makensis setup.nsi      # → dist/HunterBlockFree-Setup-2.1.0.exe
+cd ../installer && makensis setup.nsi      # → dist/HunterBlockFree-Setup-<version>.exe
 ```
 
 ## هيكل المشروع · Layout
 
 ```
-src/        C# WinForms app (.NET Framework 4.8)
-installer/  NSIS installer script
-docs/       Website (GitHub Pages)
-logos/      Logo sources
+src/              C# WinForms app (.NET Framework 4.8)
+installer/        NSIS installer script
+installer/vendor/ Sandboxie Classic 5.74.2 (official release, GPLv3, unmodified)
+docs/             Old website copy
+logos/            Logo sources
 ```
 
-## الخصوصية · Privacy
-مفيش إعلانات ولا تتبع ولا أي بيانات بتطلع من جهازك. · No ads, no telemetry.
+## سياسة التوقيع الرقمي · Code signing policy
 
-© 2026 Hunter Block Free — All rights reserved.
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) *(applied for — until approved, releases are unsigned)*.
+
+- Committers and reviewers: [mohamed2066](https://github.com/mohamed2066)
+- Approvers: [mohamed2066](https://github.com/mohamed2066)
+
+Only binaries built by this repository's GitHub Actions workflow from this source code are signed.
+
+## الخصوصية · Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+The only network request it makes on its own is the update check: it downloads `https://hunterblockapp.github.io/version.json` (at most once a day; can be turned off in Settings). Nothing about you or your PC is sent. Downloading and installing an update happens only when you click.
+
+البرنامج مش بيبعت أي بيانات عنك. الطلب الوحيد اللي بيعمله لوحده هو إنه يسأل الموقع عن رقم آخر إصدار (مرة في اليوم بالكتير، وتقدر تقفله من الإعدادات).
+
+## الرخصة · License
+
+Hunter Block Free is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
+Bundled Sandboxie Classic is © its authors, GPLv3 — see `installer/vendor/`.
