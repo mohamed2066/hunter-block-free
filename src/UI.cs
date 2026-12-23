@@ -1005,6 +1005,7 @@ namespace NetBlocker
                 var pg = args.FirstOrDefault(a => a.StartsWith("--page="));
                 if (pg != null) MainForm.StartPage = pg.Substring(7);
                 MainForm.Demo = args.Any(a => a == "--demo");
+                if (!MainForm.Demo) try { Options.MigrateOnlySelected(); } catch { }
                 Application.Run(new MainForm());
             }
             return 0;

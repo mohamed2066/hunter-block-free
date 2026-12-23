@@ -29,9 +29,25 @@ namespace NetBlocker
             var d = Load(); d[k] = v ? "1" : "0";
             try { File.WriteAllLines(F, d.Select(x => x.Key + "=" + x.Value)); } catch { }
         }
-        public static bool KillHelpers { get => Get("killHelpers", true); set => Set("killHelpers", value); }
-        public static bool BlockDns { get => Get("blockDns", true); set => Set("blockDns", value); }
-        public static bool BlockChildren { get => Get("blockChildren", true); set => Set("blockChildren", value); }
+        // off by default: Hunter Block blocks only the programs the user selected, nothing on its own
+        public static bool KillHelpers { get => Get("killHelpers", false); set => Set("killHelpers", value); }
+        public static bool BlockDns { get => Get("blockDns", false); set => Set("blockDns", value); }
+        public static bool BlockChildren { get => Get("blockChildren", false); set => Set("blockChildren", value); }
+
+        /// 2.5.0: undo everything earlier versions blocked automatically (child programs, hosts sinkhole) once.
+        public static void MigrateOnlySelected()
+        {
+            if (Get("onlySelected25", false)) return;
+            var d = Load(); foreach (var k in new[] { "killHelpers", "blockDns", "blockChildren" }) d[k] = "0"; d["onlySelected25"] = "1";
+            try { File.WriteAllLines(F, d.Select(x => x.Key + "=" + x.Value)); } catch { return; }
+            try
+            {
+                var auto = Firewall.Map().Values.Where(b => b.Source != null && b.Source.StartsWith("child of", StringComparison.OrdinalIgnoreCase)).Select(b => b.Program).ToList();
+                if (auto.Count > 0) { Firewall.Unblock(auto); Store.Log("Removed " + auto.Count + " automatic child-program block(s)"); }
+            }
+            catch (Exception ex) { Store.Log("migrate child rules: " + ex.Message); }
+            try { Hosts.RemoveAll(); } catch (Exception ex) { Store.Log("migrate hosts: " + ex.Message); }
+        }
         public static bool AllowPrint { get => Get("allowPrint", true); set => Set("allowPrint", value); }
     }
 
@@ -259,6 +275,7 @@ namespace NetBlocker
                 if (!created) return 0;
                 L.Ar = Store.Lang != "en";
                 Store.Log("GUARD: started (pid " + Process.GetCurrentProcess().Id + ")");
+                Options.MigrateOnlySelected();
                 RefreshMap();
                 foreach (var p in Process.GetProcesses())
                 {
