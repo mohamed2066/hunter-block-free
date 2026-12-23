@@ -492,8 +492,13 @@ namespace NetBlocker
             // no "SBIE1307 Program cannot access the Internet" pop-ups: blocking the internet is the point of this box
             SbieChecked(dir, $"set {Box} NotifyInternetAccessDenied n");
             // printing goes through the Windows print spooler (outside the box), so the internet stays blocked
-            if (Options.AllowPrint) SbieChecked(dir, $"set {Box} OpenPrintSpooler y");
-            else try { SbieChecked(dir, $"set {Box} OpenPrintSpooler n"); } catch { }
+            // AllowSpoolerPrintToFile: "Microsoft Print to PDF" / "Adobe PDF" / XPS write the file through the spooler
+            if (Options.AllowPrint) { SbieChecked(dir, $"set {Box} OpenPrintSpooler y"); SbieChecked(dir, $"set {Box} AllowSpoolerPrintToFile y"); }
+            else
+            {
+                try { SbieChecked(dir, $"set {Box} OpenPrintSpooler n"); } catch { }
+                try { SbieChecked(dir, $"set {Box} AllowSpoolerPrintToFile n"); } catch { }
+            }
         }
 
         public static void ApplyPrintSetting()

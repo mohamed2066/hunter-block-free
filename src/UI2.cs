@@ -153,7 +153,7 @@ namespace NetBlocker
             var isoBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bSbie = new FlatBtn(L.T("📦  تشغيل برنامج في Sandboxie", "📦  Run a program in Sandboxie"), Theme.Accent);
             var bWsb = new FlatBtn(L.T("🖥  تشغيل في Windows Sandbox", "🖥  Run in Windows Sandbox"), Theme.Accent);
-            var cbPrint = new CheckBox { Text = L.T("🖨 السماح بالطباعة للبرامج المعزولة (النت يفضل مقفول)", "🖨 Allow printing from isolated programs (internet stays blocked)"), Checked = Options.AllowPrint, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 10, 0, 0) };
+            var cbPrint = new CheckBox { Text = L.T("🖨 السماح بالطباعة وحفظ PDF للبرامج المعزولة (النت يفضل مقفول)", "🖨 Allow printing & Print-to-PDF from isolated programs (internet stays blocked)"), Checked = Options.AllowPrint, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 10, 0, 0) };
             cbPrint.CheckedChanged += (s, e) => { Options.AllowPrint = cbPrint.Checked; System.Threading.Tasks.Task.Run(() => Isolation.ApplyPrintSetting()); };
             isoBtns.Controls.AddRange(new Control[] { bSbie, bWsb });
             var printRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
