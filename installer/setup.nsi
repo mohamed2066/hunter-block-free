@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Hunter Block Free"
 !define APPEXE  "HunterBlock.exe"
-!define VERSION "2.5.1"
+!define VERSION "2.5.2"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HunterBlockFree"
 !define OLDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NetBlockerPro"
 
@@ -15,7 +15,7 @@ InstallDir "$PROGRAMFILES64\Hunter Block Free"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Hunter Block Free ${VERSION}"
-VIProductVersion "2.5.1.0"
+VIProductVersion "2.5.2.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APPNAME} Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
@@ -171,6 +171,12 @@ Section "$(SecMain)" SEC_MAIN
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPEXE}" "" "$INSTDIR\app.ico"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
+  ; language picked in the installer = the app's first-run language (the user's own choice in the app wins after that)
+  ${If} $LANGUAGE == ${LANG_ENGLISH}
+    WriteRegStr HKLM "Software\HunterBlock" "InstallLang" "en"
+  ${Else}
+    WriteRegStr HKLM "Software\HunterBlock" "InstallLang" "ar"
+  ${EndIf}
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "Hunter Block"
@@ -228,4 +234,5 @@ Section "Uninstall"
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
   DeleteRegKey HKLM "${UNINSTKEY}"
+  DeleteRegKey HKLM "Software\HunterBlock"
 SectionEnd

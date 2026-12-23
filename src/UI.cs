@@ -247,7 +247,8 @@ namespace NetBlocker
                 ("activity",  "◷", "النشاط", "Activity"),
                 ("protection","⛨", "الحماية", "Protection"),
                 ("log",       "☰", "السجل الفني", "Technical log"),
-                ("settings",  "⚙", "الإعدادات", "Settings") };
+                ("settings",  "⚙", "الإعدادات", "Settings"),
+                ("about",     "ⓘ", "عن البرنامج", "About") };
             foreach (var it in items.Reverse())
             {
                 var nb = new NavBtn(it.glyph, L.T(it.ar, it.en)) { Tag = it.key };
@@ -289,6 +290,7 @@ namespace NetBlocker
             pages["activity"] = BuildActivityPage();
             pages["protection"] = BuildProtectionPage();
             pages["settings"] = BuildSettingsPage();
+            pages["about"] = BuildAboutPage();
             foreach (var p in pages.Values) { p.Dock = DockStyle.Fill; p.Visible = false; pageHost.Controls.Add(p); }
             foreach (var gg in new[] { gInstalled, gBlocked, gLive, gAct, gDns, gAuto }) MirrorColumns(gg);
             if (Math.Abs(Theme.K - 1f) > 0.01f) { side.Scale(new SizeF(Theme.K, Theme.K)); content.Scale(new SizeF(Theme.K, Theme.K)); }
@@ -353,7 +355,8 @@ namespace NetBlocker
                 { "log", L.T("السجل الفني", "Technical log") },
                 { "activity", L.T("نشاط البرامج المحظورة", "What blocked programs are trying to do") },
                 { "protection", L.T("الحماية القصوى والعزل", "Maximum protection and isolation") },
-                { "settings", L.T("الإعدادات", "Settings") } }[key];
+                { "settings", L.T("الإعدادات", "Settings") },
+                { "about", L.T("عن Hunter Block", "About Hunter Block") } }[key];
             if (key == "live" && !Demo) LoadLive();
             if (key == "activity" && !Demo) LoadActivity(true);
             if (key == "protection" && !Demo) FillAuto();
@@ -823,12 +826,6 @@ namespace NetBlocker
             page.Controls.Add(Section("Windows Firewall", L.T("Hunter Block بيعتمد على Firewall الويندوز. لازم يكون شغال على كل الشبكات.", "Hunter Block relies on Windows Firewall; it must be on for all network profiles."), bFw, bWf));
             page.Controls.Add(Section(L.T("البيانات", "Data"), L.T("السجل والفولدرات المراقَبة متحفظين في: ", "Log and watched folders are stored in: ") + Store.Dir, bData));
             page.Controls.Add(Section(L.T("إعادة ضبط", "Reset"), L.T("حذف كل قواعد الحظر مرة واحدة.", "Delete every block rule at once."), bReset));
-            var logoFull = new PictureBox { Width = 820, Height = 260, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Theme.Bg, Margin = new Padding(0, 6, 0, 0) };
-            try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logoFull.Image = new Bitmap(st); } catch { }
-            page.Controls.Add(logoFull);
-            var about = new Label { AutoSize = false, Width = 820, Height = 60, ForeColor = Theme.Muted, TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-                Text = "Hunter Block Free v" + Updater.CurrentText + "  •  " + L.T("الحظر بيفضل شغال حتى لو البرنامج مقفول وبعد إعادة التشغيل.", "Blocks stay active even when this app is closed and after reboot.") };
-            page.Controls.Add(about);
             page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
             return page;

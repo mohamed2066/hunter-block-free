@@ -290,6 +290,65 @@ namespace NetBlocker
         // ---------------------------------------------------------------- updates
         Panel updBanner; Label updText; FlatBtn updNow, updLater, updSkip; UpdateInfo pendingUpdate;
 
+        // ---------------------------------------------------------------- page: about
+        Control BuildAboutPage()
+        {
+            var page = new FlowLayoutPanel { BackColor = Theme.Bg, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(0, 4, 0, 0) };
+            var al = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+            Panel Card(int h, params Control[] top)
+            {
+                var p = new Panel { BackColor = Theme.Card, Width = 820, Height = h, Margin = new Padding(0, 0, 0, 12), Padding = new Padding(22, 14, 22, 14), RightToLeft = RightToLeft };
+                foreach (var c in top.Reverse()) p.Controls.Add(c);
+                return p;
+            }
+            Label Txt(string t, float size, bool bold, Color c, int h) => new Label { Text = t, Font = Theme.F(size, bold), ForeColor = c, Dock = DockStyle.Top, Height = h, TextAlign = al };
+
+            // header: logo + name + version
+            var logo = new PictureBox { Dock = DockStyle.Top, Height = 170, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Theme.Card };
+            try { using (var st = typeof(MainForm).Assembly.GetManifestResourceStream("logo-full.png")) logo.Image = new Bitmap(st); } catch { }
+            string built = "";
+            try { built = File.GetLastWriteTime(Application.ExecutablePath).ToString("yyyy-MM-dd"); } catch { }
+            var verLine = Txt(L.T("الإصدار ", "Version ") + Updater.CurrentText + (built != "" ? L.T("   •   تاريخ الإصدار ", "   •   Released ") + built : "") + "   •   Windows 10 / 11 (64-bit)", 10.5f, false, Theme.AccentHi, 26);
+            var tag = Txt(L.T("امنع البرامج اللي انت تختارها من الإنترنت — بضغطة واحدة.", "Keep the programs you choose off the internet — in one click."), 11f, false, Theme.Text, 30);
+            var bUpd = new FlatBtn(L.T("🔄  تحقق من التحديثات", "🔄  Check for updates"), Theme.Accent);
+            bUpd.Click += (s, e) => CheckForUpdates(true);
+            var bSite = new FlatBtn(L.T("🌐  الموقع الرسمي", "🌐  Official website"), Theme.Neutral);
+            bSite.Click += (s, e) => { try { Process.Start(Updater.SiteUrl); } catch { } };
+            var bMail = new FlatBtn(L.T("✉  تواصل معانا / بلّغ عن مشكلة", "✉  Contact us / report a problem"), Theme.Neutral);
+            bMail.Click += (s, e) => { try { Process.Start(Updater.SiteUrl.TrimEnd('/') + "/#contact"); } catch { } };
+            var btns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+            foreach (var b in new Control[] { bUpd, bSite, bMail }) { b.Margin = new Padding(0, 6, 8, 0); btns.Controls.Add(b); }
+            page.Controls.Add(Card(330, logo, Txt("Hunter Block Free", 16f, true, Theme.Text, 36), verLine, tag, btns));
+
+            // what it does
+            page.Controls.Add(Card(250,
+                Txt(L.T("البرنامج بيعمل إيه؟", "What it does"), 12f, true, Theme.Text, 30),
+                Txt(L.T("• بيقطع النت عن البرامج اللي انت تختارها بس، عن طريق Windows Firewall — والحظر بيفضل شغال حتى لو البرنامج مقفول وبعد الريستارت.",
+                        "• Cuts internet access for only the programs you choose, using Windows Firewall — blocks stay on when this app is closed and after reboot."), 10f, false, Theme.Muted, 42),
+                Txt(L.T("• العزل التلقائي: البرنامج يفتح جوه Sandboxie من غير نت ومن غير ما يقدر يعدّل ملفاتك — والطباعة وحفظ PDF شغالين.",
+                        "• Auto-isolation: the program always runs inside Sandboxie, offline and unable to change your files — printing and PDF still work."), 10f, false, Theme.Muted, 42),
+                Txt(L.T("• سجل نشاط بكل محاولة اتصال اتمنعت، واختبار حقيقي يتأكد إن الحظر شغال.",
+                        "• An activity log of every blocked attempt, and a real self-test that proves blocking works."), 10f, false, Theme.Muted, 30),
+                Txt(L.T("• مجاني، من غير إعلانات، وبيتحدث من جوه البرنامج بضغطة.", "• Free, no ads, updates in one click from inside the app."), 10f, false, Theme.Muted, 30)));
+
+            // privacy
+            page.Controls.Add(Card(150,
+                Txt(L.T("🔒 الخصوصية", "🔒 Privacy"), 12f, true, Theme.Text, 30),
+                Txt(L.T("Hunter Block مش بيبعت أي بيانات عنك أو عن جهازك. الطلب الوحيد اللي بيعمله لوحده هو إنه يسأل الموقع الرسمي عن رقم آخر إصدار (مرة في اليوم بالكتير، وتقدر تقفله من الإعدادات). ومفيش أي تحديث بيتثبت غير لما انت تدوس، وبعد التأكد من بصمة الملف.",
+                        "Hunter Block sends nothing about you or your PC. The only request it makes on its own is asking the official site for the latest version number (at most once a day; can be turned off in Settings). No update installs without your click, and every download is verified by its SHA-256."), 10f, false, Theme.Muted, 66)));
+
+            // licenses / credits
+            page.Controls.Add(Card(150,
+                Txt(L.T("📄 الرخص والشكر", "📄 Licenses & credits"), 12f, true, Theme.Text, 30),
+                Txt(L.T("Hunter Block Free — رخصة GNU GPL v3.", "Hunter Block Free — licensed under the GNU GPL v3."), 10f, false, Theme.Muted, 24),
+                Txt(L.T("بيستخدم Sandboxie (© مطوّريه، رخصة GPL v3) للعزل، و Windows Firewall للحظر.", "Uses Sandboxie (© its authors, GPL v3) for isolation and Windows Firewall for blocking."), 10f, false, Theme.Muted, 24),
+                Txt("© 2026 Hunter Block  •  hunterblockapp.github.io", 10f, false, Theme.Muted, 24)));
+
+            page.Resize += (s, e) => { foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
+            page.VisibleChanged += (s, e) => { if (page.Visible) foreach (Control c in page.Controls) c.Width = Math.Max(Theme.Px(420), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - Theme.Px(8)); };
+            return page;
+        }
+
         void BuildUpdateBanner()
         {
             updBanner = new Panel { Dock = DockStyle.Top, Height = 58, BackColor = Color.FromArgb(14, 46, 92), Visible = false, Padding = new Padding(14, 8, 14, 8) };

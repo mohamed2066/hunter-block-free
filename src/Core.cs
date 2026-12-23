@@ -42,8 +42,19 @@ namespace NetBlocker
 
         public static string Lang
         {
-            get { try { if (File.Exists(SettingsFile)) return File.ReadAllText(SettingsFile).Trim(); } catch { } return "ar"; }
-            set { try { File.WriteAllText(SettingsFile, value); } catch { } }
+            // saved in the user's registry AND in ProgramData, so one failing write can't reset the language
+            get
+            {
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\HunterBlock")) { var v = k?.GetValue("Lang") as string; if (v == "ar" || v == "en") return v; } } catch { }
+                try { if (File.Exists(SettingsFile)) { var v = File.ReadAllText(SettingsFile).Trim().ToLowerInvariant(); if (v == "ar" || v == "en") return v; } } catch { }
+                try { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"Software\HunterBlock")) { var v = k?.GetValue("InstallLang") as string; if (v == "ar" || v == "en") return v; } } catch { }
+                return "ar";
+            }
+            set
+            {
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\HunterBlock")) k.SetValue("Lang", value); } catch (Exception ex) { Log("save language (registry): " + ex.Message); }
+                try { File.WriteAllText(SettingsFile, value); } catch (Exception ex) { Log("save language (file): " + ex.Message); }
+            }
         }
 
         public static void Log(string msg)
