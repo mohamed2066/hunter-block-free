@@ -352,7 +352,7 @@ namespace NetBlocker
                 { "live", L.T("البرامج المتصلة بالإنترنت الآن", "Programs connected right now") },
                 { "log", L.T("السجل الفني", "Technical log") },
                 { "activity", L.T("نشاط البرامج المحظورة", "What blocked programs are trying to do") },
-                { "protection", L.T("الحماية القصوى والعزل", "Maximum protection & isolation") },
+                { "protection", L.T("الحماية القصوى والعزل", "Maximum protection and isolation") },
                 { "settings", L.T("الإعدادات", "Settings") } }[key];
             if (key == "live" && !Demo) LoadLive();
             if (key == "activity" && !Demo) LoadActivity(true);

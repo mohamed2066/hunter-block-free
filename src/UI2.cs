@@ -123,8 +123,8 @@ namespace NetBlocker
             // --- guard box
             var guardBox = new Panel { Dock = DockStyle.Top, Height = 250, BackColor = Theme.Card, Padding = new Padding(18, 10, 18, 10) };
             guardStatus = new Label { Dock = DockStyle.Top, Height = 34, Font = Theme.F(12.5f, true), TextAlign = L.Ar ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft };
-            var gDesc = Note(L.T("خدمة بتشتغل مع الويندوز من أول ما يفتح، حتى لو Hunter Block مقفول. بتحظر طلبات DNS بتاعة البرامج المحظورة، وتحظر أي برنامج يشغّلوه، وتسجل كل اتصال اتمنع.",
-                                 "Runs with Windows from boot, even when Hunter Block is closed: sinkholes DNS names looked up by blocked programs, blocks anything they launch, and records every blocked connection."), 44);
+            var gDesc = Note(L.T("خدمة بتشتغل مع الويندوز من أول ما يفتح، حتى لو Hunter Block مقفول، وبتسجل كل اتصال اتمنع للبرامج اللي انت اخترتها. الاختيارات اللي تحت إضافية ومقفولة لحد ما تعلّم عليها بنفسك.",
+                                 "Runs with Windows from boot, even when Hunter Block is closed, and records every blocked connection of the programs you chose. The options below are extras, off until you turn them on."), 44);
             var opts = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 96, FlowDirection = FlowDirection.TopDown, BackColor = Theme.Card, RightToLeft = RightToLeft, WrapContents = false };
             CheckBox Opt(string t, bool v, Action<bool> set)
             {
@@ -132,7 +132,7 @@ namespace NetBlocker
                 c.CheckedChanged += (s, e) => { set(c.Checked); Store.Log("option: " + t + " = " + c.Checked); };
                 return c;
             }
-            opts.Controls.Add(Opt(L.T("حظر DNS: أي موقع يسأل عنه برنامج محظور يتحظر في ملف hosts", "DNS sinkhole: names looked up by blocked programs go to the hosts file"), Options.BlockDns, v => Options.BlockDns = v));
+            opts.Controls.Add(Opt(L.T("حظر DNS: المواقع اللي يسأل عنها برنامج محظور تتقفل في hosts  ⚠ بتتقفل على الجهاز كله، حتى المتصفح", "DNS sinkhole: names looked up by blocked programs go to hosts  ⚠ blocks them for the whole PC, browser included"), Options.BlockDns, v => Options.BlockDns = v));
             opts.Controls.Add(Opt(L.T("حظر تلقائي لأي برنامج يشغّله برنامج محظور", "Auto-block any program launched by a blocked program"), Options.BlockChildren, v => Options.BlockChildren = v));
             opts.Controls.Add(Opt(L.T("إغلاق PowerShell و cmd والمتصفحات وأدوات الويندوز لو برنامج محظور شغّلها", "Kill PowerShell, cmd, browsers and Windows tools launched by a blocked program"), Options.KillHelpers, v => Options.KillHelpers = v));
             var gBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
@@ -144,7 +144,7 @@ namespace NetBlocker
             bGuardOn.Click += (s, e) => Run(L.T("جاري التفعيل...", "Enabling..."), () => { Guard.Install(Application.ExecutablePath); System.Threading.Thread.Sleep(2500); return L.T("✔ الحماية القصوى شغالة.", "✔ Maximum protection is running."); }, UpdateGuardStatus);
             bGuardOff.Click += (s, e) =>
             {
-                if (!Confirm(L.T("إيقاف الحماية القصوى؟ الحظر العادي هيفضل شغال، بس DNS والبرامج الفرعية مش هيتراقبوا.", "Disable maximum protection? Normal blocks stay, but DNS and child processes won't be watched."))) return;
+                if (!Confirm(L.T("إيقاف الحماية القصوى؟ حظر البرامج اللي اخترتها هيفضل شغال عادي، بس سجل الاتصالات الممنوعة هيقف.", "Disable maximum protection? Your selected blocks stay; only the blocked-connection log stops."))) return;
                 Run(L.T("جاري الإيقاف...", "Disabling..."), () => { Guard.Uninstall(); return L.T("تم الإيقاف.", "Disabled."); }, UpdateGuardStatus);
             };
 
@@ -153,7 +153,7 @@ namespace NetBlocker
             var isoBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bSbie = new FlatBtn(L.T("📦  تشغيل برنامج في Sandboxie", "📦  Run a program in Sandboxie"), Theme.Accent);
             var bWsb = new FlatBtn(L.T("🖥  تشغيل في Windows Sandbox", "🖥  Run in Windows Sandbox"), Theme.Accent);
-            var cbPrint = new CheckBox { Text = L.T("🖨 السماح بالطباعة وحفظ PDF للبرامج المعزولة (النت يفضل مقفول)", "🖨 Allow printing & Print-to-PDF from isolated programs (internet stays blocked)"), Checked = Options.AllowPrint, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 10, 0, 0) };
+            var cbPrint = new CheckBox { Text = L.T("🖨 السماح بالطباعة وحفظ PDF للبرامج المعزولة (النت يفضل مقفول)", "🖨 Allow printing and Print-to-PDF from isolated programs (internet stays blocked)"), Checked = Options.AllowPrint, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 10, 0, 0) };
             cbPrint.CheckedChanged += (s, e) => { Options.AllowPrint = cbPrint.Checked; System.Threading.Tasks.Task.Run(() => Isolation.ApplyPrintSetting()); };
             isoBtns.Controls.AddRange(new Control[] { bSbie, bWsb });
             var printRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };

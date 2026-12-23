@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Hunter Block Free"
 !define APPEXE  "HunterBlock.exe"
-!define VERSION "2.5.0"
+!define VERSION "2.5.1"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HunterBlockFree"
 !define OLDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NetBlockerPro"
 
@@ -15,12 +15,14 @@ InstallDir "$PROGRAMFILES64\Hunter Block Free"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Hunter Block Free ${VERSION}"
-VIProductVersion "2.5.0.0"
+VIProductVersion "2.5.1.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APPNAME} Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1033 "LegalCopyright" "Hunter Block"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "© 2026 Hunter Block"
+VIAddVersionKey /LANG=1033 "CompanyName" "Hunter Block"
+VIAddVersionKey /LANG=1033 "Comments" "Blocks only the programs you choose from the internet. https://hunterblockapp.github.io"
 
 !define MUI_ICON "..\src\app.ico"
 !define MUI_UNICON "..\src\app.ico"
@@ -46,8 +48,8 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Hunter Block"
 
 LangString SecMain ${LANG_ARABIC} "البرنامج (مطلوب)"
 LangString SecMain ${LANG_ENGLISH} "Program (required)"
-LangString SecGuard ${LANG_ARABIC} "الحماية القصوى (حظر DNS + البرامج الفرعية + سجل الاتصالات)"
-LangString SecGuard ${LANG_ENGLISH} "Maximum protection (DNS + child processes + connection log)"
+LangString SecGuard ${LANG_ARABIC} "الحماية القصوى (سجل الاتصالات الممنوعة — الإضافات مقفولة لحد ما تفعّلها)"
+LangString SecGuard ${LANG_ENGLISH} "Maximum protection (blocked-connection log — extras off until you enable them)"
 LangString SecSbie ${LANG_ARABIC} "Sandboxie Classic 5.74.2 (للعزل التلقائي — مجاني ومفتوح المصدر)"
 LangString SecSbie ${LANG_ENGLISH} "Sandboxie Classic 5.74.2 (for auto-isolation — free, open source)"
 LangString SbieHave ${LANG_ARABIC} "Sandboxie متثبت قبل كده ✔"

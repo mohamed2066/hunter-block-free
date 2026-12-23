@@ -43,7 +43,11 @@ namespace NetBlocker
             try
             {
                 var auto = Firewall.Map().Values.Where(b => b.Source != null && b.Source.StartsWith("child of", StringComparison.OrdinalIgnoreCase)).Select(b => b.Program).ToList();
-                if (auto.Count > 0) { Firewall.Unblock(auto); Store.Log("Removed " + auto.Count + " automatic child-program block(s)"); }
+                if (auto.Count > 0)
+                {
+                    Firewall.Unblock(auto); Store.Log("Removed " + auto.Count + " automatic child-program block(s)");
+                    Activity.Add(Activity.Info, "Hunter Block", L.T($"اتفك الحظر عن {auto.Count} برنامج كانوا اتحظروا تلقائي (من غير ما تختارهم): ", $"Unblocked {auto.Count} program(s) that were blocked automatically: ") + string.Join(", ", auto.Select(Path.GetFileName)));
+                }
             }
             catch (Exception ex) { Store.Log("migrate child rules: " + ex.Message); }
             try { Hosts.RemoveAll(); } catch (Exception ex) { Store.Log("migrate hosts: " + ex.Message); }
