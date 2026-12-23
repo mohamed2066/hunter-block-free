@@ -491,6 +491,15 @@ namespace NetBlocker
             SbieChecked(dir, $"set {Box} BorderColor #FF3B3B,on,6");
             // no "SBIE1307 Program cannot access the Internet" pop-ups: blocking the internet is the point of this box
             SbieChecked(dir, $"set {Box} NotifyInternetAccessDenied n");
+            // printing goes through the Windows print spooler (outside the box), so the internet stays blocked
+            if (Options.AllowPrint) SbieChecked(dir, $"set {Box} OpenPrintSpooler y");
+            else try { SbieChecked(dir, $"set {Box} OpenPrintSpooler n"); } catch { }
+        }
+
+        public static void ApplyPrintSetting()
+        {
+            var dir = SandboxieDir(); if (dir == null) return;
+            try { ConfigureBoxChecked(dir); Reload(dir); } catch (Exception ex) { Store.Log("Sandboxie print setting: " + ex.Message); }
         }
 
         static void Reload(string dir) =>

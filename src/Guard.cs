@@ -32,6 +32,7 @@ namespace NetBlocker
         public static bool KillHelpers { get => Get("killHelpers", true); set => Set("killHelpers", value); }
         public static bool BlockDns { get => Get("blockDns", true); set => Set("blockDns", value); }
         public static bool BlockChildren { get => Get("blockChildren", true); set => Set("blockChildren", value); }
+        public static bool AllowPrint { get => Get("allowPrint", true); set => Set("allowPrint", value); }
     }
 
     // ===================== hosts file (DNS sinkhole) =====================

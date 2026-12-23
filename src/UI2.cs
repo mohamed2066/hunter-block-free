@@ -149,11 +149,15 @@ namespace NetBlocker
             };
 
             // --- isolation box
-            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132 + 300, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
+            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132 + 300 + 38, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
             var isoBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bSbie = new FlatBtn(L.T("📦  تشغيل برنامج في Sandboxie", "📦  Run a program in Sandboxie"), Theme.Accent);
             var bWsb = new FlatBtn(L.T("🖥  تشغيل في Windows Sandbox", "🖥  Run in Windows Sandbox"), Theme.Accent);
+            var cbPrint = new CheckBox { Text = L.T("🖨 السماح بالطباعة للبرامج المعزولة (النت يفضل مقفول)", "🖨 Allow printing from isolated programs (internet stays blocked)"), Checked = Options.AllowPrint, AutoSize = true, ForeColor = Theme.Text, Font = Theme.F(10f), Margin = new Padding(0, 10, 0, 0) };
+            cbPrint.CheckedChanged += (s, e) => { Options.AllowPrint = cbPrint.Checked; System.Threading.Tasks.Task.Run(() => Isolation.ApplyPrintSetting()); };
             isoBtns.Controls.AddRange(new Control[] { bSbie, bWsb });
+            var printRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+            printRow.Controls.Add(cbPrint);
             bSbie.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, false); };
             bWsb.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, true); };
             // auto-isolation list (Sandboxie ForceProcess)
@@ -178,6 +182,7 @@ namespace NetBlocker
             isoBox.Controls.Add(Note(L.T("⚡ العزل التلقائي: البرامج دي هتشتغل جوه Sandboxie من غير نت كل مرة تفتحها بالطريقة العادية (أيقونة، دبل كليك، أي حاجة) — من غير ما تدوس أي زرار.",
                                          "⚡ Auto-isolation: these programs start inside Sandboxie, offline, every time you open them normally (shortcut, double-click, anything) — no button needed."), 44));
             isoBox.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Theme.Card });
+            isoBox.Controls.Add(printRow);
             isoBox.Controls.Add(isoBtns);
             isoBox.Controls.Add(Note(L.T("Sandboxie: البرنامج يشتغل في صندوق، ميقدرش يعدّل ملفاتك ولا الريجستري، ومن غير نت.   Windows Sandbox: جهاز مؤقت من غير كارت شبكة بيتمسح لما تقفله (للبرامج اللي مش محتاجة تتثبت).",
                                          "Sandboxie: runs in a box that can't change your files or registry, with no network.   Windows Sandbox: a disposable VM with no network adapter (for portable programs)."), 44));

@@ -888,7 +888,7 @@ namespace NetBlocker
             if (gAuto != null) { gAuto.Rows.Add("RemoteLink.exe", pf + "RemoteLink\\RemoteLink.exe"); gAuto.Rows.Add("PhotoStudio.exe", pf + "PhotoStudio\\PhotoStudio.exe"); }
             if (gDns != null) foreach (var d in new[] { ("telemetry.photostudio.example", "PhotoStudio.exe"), ("boot-01.net.remotelink.example", "RemoteLink.exe"), ("relay-0704c0e0.net.remotelink.example", "RemoteLink.exe"), ("updates.caddesign.example", "caddesign.exe") }) gDns.Rows.Add(d.Item1, d.Item2, now.ToString("yyyy-MM-dd HH:mm"));
             if (guardStatus != null) { guardStatus.Text = L.T("● الحماية القصوى شغالة", "● Maximum protection is running"); guardStatus.ForeColor = Theme.Green; bGuardOn.Visible = false; }
-            ShowUpdateBanner(new UpdateInfo { Version = new Version(2, 4, 0), NotesAr = "تحسينات في العزل التلقائي", NotesEn = "Auto-isolation improvements" });
+            ShowUpdateBanner(new UpdateInfo { Version = new Version(2, 9, 0), NotesAr = "تحسينات في العزل التلقائي", NotesEn = "Auto-isolation improvements" });
             Status(L.T("جاهز.", "Ready."));
         }
 
