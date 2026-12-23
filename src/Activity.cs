@@ -432,7 +432,7 @@ namespace NetBlocker
             }
 
             sb.AppendLine("SandMan/SbieCtrl " + L.T("شغال: ", "running: ") + (SandboxieUiRunning() ? "✔" : "✖  " + L.T("(البرواز الأحمر مش هيظهر من غيره)", "(no red border without it)")));
-            foreach (var set in new[] { "ForceProcess", "ForceFolder", "BorderColor", "BoxNameTitle", "Enabled" })
+            foreach (var set in new[] { "ForceProcess", "ForceFolder", "BorderColor", "BoxNameTitle", "Enabled", "OpenPrintSpooler", "AllowSpoolerPrintToFile", "OpenFilePath" })
             {
                 try { sb.AppendLine($"SbieIni query {Box} {set}: " + string.Join(" | ", Query(dir, set))); }
                 catch (Exception ex) { sb.AppendLine($"SbieIni query {Box} {set}: ⚠ " + ex.Message.Replace("\n", " ")); }
@@ -493,7 +493,16 @@ namespace NetBlocker
             SbieChecked(dir, $"set {Box} NotifyInternetAccessDenied n");
             // printing goes through the Windows print spooler (outside the box), so the internet stays blocked
             // AllowSpoolerPrintToFile: "Microsoft Print to PDF" / "Adobe PDF" / XPS write the file through the spooler
-            if (Options.AllowPrint) { SbieChecked(dir, $"set {Box} OpenPrintSpooler y"); SbieChecked(dir, $"set {Box} AllowSpoolerPrintToFile y"); }
+            // the app writes the spool data (EMF/XPS) into spool\PRINTERS; if that write lands inside the box
+            // the spooler (outside) reads nothing and prints/saves a blank page, so that folder must be open
+            const string spool = "%SystemRoot%\\System32\\spool\\PRINTERS\\*";
+            try { SbieChecked(dir, $"delete {Box} OpenFilePath {Q(spool)}"); } catch { }
+            if (Options.AllowPrint)
+            {
+                SbieChecked(dir, $"set {Box} OpenPrintSpooler y");
+                SbieChecked(dir, $"set {Box} AllowSpoolerPrintToFile y");
+                SbieChecked(dir, $"append {Box} OpenFilePath {Q(spool)}");
+            }
             else
             {
                 try { SbieChecked(dir, $"set {Box} OpenPrintSpooler n"); } catch { }
