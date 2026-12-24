@@ -51,7 +51,7 @@ logos/            Logo sources
 
 ## سياسة التوقيع الرقمي · Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) *(applied for — until approved, releases are unsigned)*.
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) *(planned — until then, releases are unsigned)*.
 
 - Committers and reviewers: [mohamed2066](https://github.com/mohamed2066)
 - Approvers: [mohamed2066](https://github.com/mohamed2066)
