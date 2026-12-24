@@ -1,6 +1,16 @@
 <p align="center"><img src="docs/readme-logo.png" width="300" alt="Hunter Block Free"></p>
 
-<h3 align="center">امنع أي برنامج من الإنترنت بضغطة واحدة · Block any program from the internet in one click</h3>
+<h3 align="center">اقطع النت عن أي برنامج بضغطة واحدة — ومعاه Sandboxie للعزل الكامل<br>Block any program from the internet in one click — with Sandboxie isolation built in</h3>
+
+<p align="center">
+<b>مجاني · من غير إعلانات · من غير تتبع · عربي و English</b><br>
+Free · No ads · No telemetry · Windows 10 / 11
+</p>
+
+<p align="center">
+<a href="https://hunterblockapp.github.io"><b>⬇️ تحميل · Download</b></a> &nbsp;•&nbsp;
+<a href="https://hunterblockapp.github.io/#contact">✉️ تواصل · Contact</a>
+</p>
 
 <p align="center">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1684ff">
@@ -10,6 +20,15 @@
 </p>
 
 <p align="center"><img src="docs/shot-blocked.webp" width="820"></p>
+
+## ليه Hunter Block؟ · Why?
+
+- 🔥 **Windows Firewall**: البرنامج اللي تختاره مايقدرش يوصل للنت خالص، والحظر بيفضل شغال حتى لو قفلت البرنامج أو عملت ريستارت.
+- 📦 **Sandboxie جوه ملف التثبيت**: بيتثبت معاه أوتوماتيك، فتقدر تشغّل أي برنامج في صندوق معزول من غير نت، ومايقدرش يعدّل ملفاتك ولا الريجستري.
+- 🏢 **حظر شركة كاملة**: بضغطة واحدة تقطع النت عن كل برامج شركة معينة وخدماتها اللي شغالة في الخلفية، زي الترخيص والتحديثات وتسجيل الدخول.
+- 🖨️ **الطباعة وحفظ PDF شغالين** من البرامج المعزولة، والنت مقفول.
+
+**Block telemetry, auto-updates and phone-home traffic** from any Windows program — using real Windows Firewall rules, plus a bundled **Sandboxie** for full offline isolation.
 
 ## المميزات · Features
 
@@ -70,3 +89,7 @@ The only network request it makes on its own is the update check: it downloads `
 
 Hunter Block Free is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE).
 Bundled Sandboxie Classic is © its authors, GPLv3 — see `installer/vendor/`.
+
+---
+
+<sub>Keywords: windows firewall gui, block program internet access, application firewall, outbound firewall, block telemetry, stop auto update, offline mode, sandboxie, sandbox, privacy tool, network blocker, برنامج منع النت عن البرامج, حظر الانترنت, جدار ناري, ساندبوكس</sub>
