@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Hunter Block Free"
 !define APPEXE  "HunterBlock.exe"
-!define VERSION "2.5.2"
+!define VERSION "2.5.3"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HunterBlockFree"
 !define OLDKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NetBlockerPro"
 
@@ -15,7 +15,7 @@ InstallDir "$PROGRAMFILES64\Hunter Block Free"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "Hunter Block Free ${VERSION}"
-VIProductVersion "2.5.2.0"
+VIProductVersion "2.5.3.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APPNAME} Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
@@ -33,6 +33,10 @@ VIAddVersionKey /LANG=1033 "Comments" "Blocks only the programs you choose from 
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "side.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APPEXE}"
 !define MUI_LANGDLL_ALLLANGUAGES
+; the language dialog pre-selects the last choice (the app updates this value when you switch language inside it)
+!define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
+!define MUI_LANGDLL_REGISTRY_KEY "Software\HunterBlock"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "InstallerLanguage"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -172,11 +176,19 @@ Section "$(SecMain)" SEC_MAIN
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPEXE}" "" "$INSTDIR\app.ico"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
   ; language picked in the installer = the app's first-run language (the user's own choice in the app wins after that)
+  ; the language picked in the installer becomes the app's language right away
+  StrCpy $5 "ar"
   ${If} $LANGUAGE == ${LANG_ENGLISH}
-    WriteRegStr HKLM "Software\HunterBlock" "InstallLang" "en"
-  ${Else}
-    WriteRegStr HKLM "Software\HunterBlock" "InstallLang" "ar"
+    StrCpy $5 "en"
   ${EndIf}
+  WriteRegStr HKLM "Software\HunterBlock" "InstallLang" "$5"
+  WriteRegStr HKCU "Software\HunterBlock" "Lang" "$5"
+  SetShellVarContext all
+  CreateDirectory "$APPDATA\NetBlocker"
+  FileOpen $6 "$APPDATA\NetBlocker\settings.txt" w
+  FileWrite $6 "$5"
+  FileClose $6
+  SetShellVarContext current
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "Hunter Block"

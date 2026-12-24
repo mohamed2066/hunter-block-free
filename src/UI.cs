@@ -466,7 +466,9 @@ namespace NetBlocker
             var bAutoOff = new FlatBtn(L.T("✖  إلغاء العزل التلقائي", "✖  Stop auto-isolation"), Theme.Neutral);
             bAutoOff.Click += (s, e) => AutoIsolateApps(SelInstalled(), false);
             sInstalled = SearchBox(FillInstalled);
-            tb.Controls.AddRange(new Control[] { bBlock, bAllow, bIso, bAuto, bAutoOff, bRef, bOpen });
+            var bVendor = new FlatBtn(L.T("🏢  حظر كل برامج الشركة", "🏢  Block a whole company"), Theme.Red);
+            bVendor.Click += (s, e) => BlockVendor();
+            tb.Controls.AddRange(new Control[] { bBlock, bAllow, bVendor, bIso, bAuto, bAutoOff, bRef, bOpen });
             var sr1 = SearchRow(sInstalled);
 
             gInstalled = MakeGrid();
@@ -499,6 +501,43 @@ namespace NetBlocker
                 Text = L.T("💡 دبل كليك على أي برنامج للتبديل بين الحظر والسماح. الحظر بيشمل كل ملفات exe في فولدر البرنامج.", "💡 Double-click an app to toggle. Blocking covers every .exe inside the app's folder.") };
             page.Controls.Add(Card(gInstalled)); page.Controls.Add(hint); page.Controls.Add(sr1); page.Controls.Add(tb);
             return page;
+        }
+
+        void BlockVendor()
+        {
+            var first = SelInstalled().FirstOrDefault();
+            string kw = AskText(L.T("حظر كل برامج شركة", "Block a whole company"),
+                L.T("اكتب اسم الشركة بالإنجليزي (مثلاً Autodesk أو Adobe). هيتحظر كل برنامج ناشره الشركة دي، وكل فولدراتها في Program Files و Common Files و ProgramData و AppData — ومنها الخدمات اللي شغالة في الخلفية (الترخيص، التحديثات، تسجيل الدخول).",
+                    "Type the company name (e.g. Autodesk or Adobe). Every program it publishes and all its folders in Program Files, Common Files, ProgramData and AppData get blocked — including background services (licensing, updates, sign-in)."),
+                first != null ? Vendor.KeywordFrom(first.Publisher) : "");
+            if (string.IsNullOrWhiteSpace(kw)) return;
+            if (kw.Trim().Length < 3) { Status(L.T("اكتب اسم الشركة كامل (3 حروف على الأقل).", "Type the full company name (3+ letters).")); return; }
+            var folders = Vendor.Folders(kw, installed);
+            if (folders.Count == 0) { MessageBox.Show(this, L.T("مالقيتش أي فولدر أو برنامج باسم ", "Found no folder or program named ") + kw.Trim(), "Hunter Block Free", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            var shown = string.Join("\n", folders.Take(25)) + (folders.Count > 25 ? "\n… +" + (folders.Count - 25) : "");
+            if (!Confirm(L.T($"هيتم قطع النت عن كل ملفات التشغيل في الـ {folders.Count} فولدر دول، وأي برنامج جديد يتحط فيهم بعد كده:\n\n", $"Internet will be cut for every program in these {folders.Count} folder(s), and anything added to them later:\n\n")
+                + shown + L.T("\n\n⚠ لو عندك اشتراك أصلي، قطع خدمة الترخيص ممكن يخلّي البرنامج يطلب تسجيل دخول أو يوقف بعد فترة. تقدر تفك الحظر في أي وقت من صفحة المحظورة.\n\nأكمل؟",
+                              "\n\n⚠ With a paid subscription, blocking the licensing service may make the program ask you to sign in or stop after a while. You can unblock any time from the Blocked page.\n\nContinue?"))) return;
+            Run(L.T("جاري حظر كل برامج الشركة...", "Blocking the whole company..."), () =>
+            {
+                int n = 0; foreach (var f in folders) n += Firewall.BlockFolder(f, true);
+                return L.T($"✔ اتحظر {n} ملف exe جديد في {folders.Count} فولدر بتوع {kw.Trim()}. والفولدرات دي متراقبة، فأي برنامج جديد يتحط فيها هيتحظر.", $"✔ Blocked {n} new exe file(s) in {folders.Count} {kw.Trim()} folder(s). These folders are watched, so new programs in them get blocked too.");
+            });
+        }
+
+        string AskText(string title, string msg, string def)
+        {
+            using (var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false,
+                                      ClientSize = new Size(Theme.Px(560), Theme.Px(200)), BackColor = Theme.Card, ForeColor = Theme.Text, RightToLeft = RightToLeft, RightToLeftLayout = L.Ar, Font = Theme.F(10f) })
+            {
+                var lbl = new Label { Text = msg, Dock = DockStyle.Top, Height = Theme.Px(96), Padding = new Padding(Theme.Px(14), Theme.Px(12), Theme.Px(14), 0), ForeColor = Theme.Text };
+                var box = new TextBox { Text = def, Left = Theme.Px(14), Top = Theme.Px(104), Width = Theme.Px(532), BackColor = Theme.Row, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, RightToLeft = RightToLeft.No };
+                var ok = new Button { Text = L.T("حظر", "Block"), DialogResult = DialogResult.OK, Width = Theme.Px(110), Height = Theme.Px(34), Top = Theme.Px(148), BackColor = Theme.Red, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+                var cancel = new Button { Text = L.T("إلغاء", "Cancel"), DialogResult = DialogResult.Cancel, Width = Theme.Px(110), Height = Theme.Px(34), Top = Theme.Px(148), BackColor = Theme.Neutral, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat };
+                ok.Left = Theme.Px(560) - Theme.Px(14) - ok.Width; cancel.Left = ok.Left - Theme.Px(8) - cancel.Width;
+                f.Controls.AddRange(new Control[] { box, ok, cancel, lbl }); f.AcceptButton = ok; f.CancelButton = cancel;
+                return f.ShowDialog(this) == DialogResult.OK ? box.Text.Trim() : null;
+            }
         }
 
         List<InstalledApp> SelInstalled() => gInstalled.SelectedRows.Cast<DataGridViewRow>().Select(r => (InstalledApp)r.Tag).ToList();

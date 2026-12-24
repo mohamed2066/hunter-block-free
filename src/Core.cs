@@ -52,7 +52,7 @@ namespace NetBlocker
             }
             set
             {
-                try { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\HunterBlock")) k.SetValue("Lang", value); } catch (Exception ex) { Log("save language (registry): " + ex.Message); }
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\HunterBlock")) { k.SetValue("Lang", value); k.SetValue("InstallerLanguage", value == "en" ? "1033" : "1025"); } } catch (Exception ex) { Log("save language (registry): " + ex.Message); }
                 try { File.WriteAllText(SettingsFile, value); } catch (Exception ex) { Log("save language (file): " + ex.Message); }
             }
         }
@@ -373,6 +373,64 @@ namespace NetBlocker
         {
             var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
             return p != null && p.StartsWith(win, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    // ===================== whole-vendor block (e.g. every Autodesk file on the PC) =====================
+    static class Vendor
+    {
+        /// "Autodesk, Inc." -> "Autodesk"
+        public static string KeywordFrom(string publisher)
+        {
+            if (string.IsNullOrWhiteSpace(publisher)) return "";
+            var w = publisher.Split(new[] { ' ', ',', '.', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
+            return w.Length > 0 ? w[0] : "";
+        }
+
+        static IEnumerable<string> Roots()
+        {
+            foreach (var f in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+                                      Environment.SpecialFolder.CommonProgramFiles, Environment.SpecialFolder.CommonProgramFilesX86,
+                                      Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.LocalApplicationData,
+                                      Environment.SpecialFolder.ApplicationData })
+            {
+                string r = null; try { r = Environment.GetFolderPath(f); } catch { }
+                if (!string.IsNullOrEmpty(r) && Directory.Exists(r)) yield return r.TrimEnd('\\');
+            }
+            // 64-bit Program Files when running as a 32-bit process
+            var pf6432 = Environment.GetEnvironmentVariable("ProgramW6432");
+            if (!string.IsNullOrEmpty(pf6432) && Directory.Exists(pf6432)) yield return pf6432.TrimEnd('\\');
+        }
+
+        /// Every folder that belongs to the vendor: installed apps whose publisher matches, plus folders named after it
+        /// directly under Program Files, Common Files, ProgramData and AppData (e.g. "Common Files\Autodesk Shared").
+        public static List<string> Folders(string keyword, IEnumerable<InstalledApp> apps)
+        {
+            var res = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(keyword) || keyword.Trim().Length < 3) return new List<string>();
+            keyword = keyword.Trim();
+            var roots = Roots().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            bool Safe(string f)
+            {
+                if (string.IsNullOrEmpty(f) || !Directory.Exists(f) || Installed.IsSystemPath(f + "\\")) return false;
+                f = f.TrimEnd('\\');
+                if (f.Length <= 3) return false;                                   // a drive root
+                return !roots.Any(r => r.Equals(f, StringComparison.OrdinalIgnoreCase)); // never a whole Program Files / AppData
+            }
+            foreach (var a in apps ?? Enumerable.Empty<InstalledApp>())
+                if ((a.Publisher ?? "").IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0 && Safe(a.Folder)) res.Add(a.Folder.TrimEnd('\\'));
+            foreach (var r in roots)
+            {
+                string[] dirs = new string[0];
+                try { dirs = Directory.GetDirectories(r); } catch { }
+                foreach (var d in dirs)
+                    if (Path.GetFileName(d).IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0 && Safe(d)) res.Add(d.TrimEnd('\\'));
+            }
+            // drop folders already covered by a parent in the list
+            var list = res.OrderBy(x => x.Length).ToList();
+            var outp = new List<string>();
+            foreach (var f in list) if (!outp.Any(p => f.StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase))) outp.Add(f);
+            return outp;
         }
     }
 
