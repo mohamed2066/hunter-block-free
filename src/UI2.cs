@@ -149,7 +149,7 @@ namespace NetBlocker
             };
 
             // --- isolation box
-            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132 + 300 + 38, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
+            var isoBox = new Panel { Dock = DockStyle.Top, Height = 132 + 300 + 38 + 48, BackColor = Theme.Card, Padding = new Padding(18, 8, 18, 8) };
             var isoBtns = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bSbie = new FlatBtn(L.T("📦  تشغيل برنامج في Sandboxie", "📦  Run a program in Sandboxie"), Theme.Accent);
             var bWsb = new FlatBtn(L.T("🖥  تشغيل في Windows Sandbox", "🖥  Run in Windows Sandbox"), Theme.Accent);
@@ -161,12 +161,20 @@ namespace NetBlocker
             bSbie.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, false); };
             bWsb.Click += (s, e) => { var f = PickExe(); if (f != null) RunIsolated(f, true); };
             // auto-isolation list (Sandboxie ForceProcess)
-            var autoTb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+            var autoTb = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 96, BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
             var bAutoAdd = new FlatBtn(L.T("＋  إضافة برنامج يشتغل معزول تلقائياً", "＋  Always run a program isolated"), Theme.Accent);
             var bAutoDel = new FlatBtn(L.T("✖  إلغاء العزل التلقائي للمحدد", "✖  Stop auto-isolating selected"), Theme.Neutral);
             var bDiag = new FlatBtn(L.T("🩺  تشخيص العزل", "🩺  Diagnose isolation"), Theme.Neutral);
             bDiag.Click += (s, e) => ShowDiagnostics();
-            autoTb.Controls.AddRange(new Control[] { bAutoAdd, bAutoDel, bDiag });
+            var bAutoAll = new FlatBtn(L.T("🧹  إلغاء كل العزل", "🧹  Remove all isolation"), Theme.Red);
+            bAutoAll.Click += (s, e) =>
+            {
+                if (busy || !Confirm(L.T("هيتشال العزل التلقائي عن كل البرامج، وأي حاجة مضافة في صندوق Hunter Block هتتمسح (حتى لو اتضافت من برّه البرنامج). متأكد؟",
+                                          "Auto-isolation will be removed for every program, including anything added to the Hunter Block box outside this app. Continue?"))) return;
+                Run(L.T("جاري إلغاء كل العزل...", "Removing all isolation..."), () => { int n = Isolation.RemoveAllIsolation(); return L.T($"✔ اتشال كل العزل ({n} إعداد).", $"✔ All isolation removed ({n} setting(s))."); },
+                    () => { FillAuto(); FillInstalled(); FillBlocked(); OfferCloseBox(); });
+            };
+            autoTb.Controls.AddRange(new Control[] { bAutoAdd, bAutoDel, bAutoAll, bDiag });
             gAuto = MakeGrid();
             gAuto.Columns.Add(Col("Name", L.T("البرنامج", "Program"), 30));
             gAuto.Columns.Add(Col("Path", L.T("المسار", "Path"), 70));
@@ -284,7 +292,18 @@ namespace NetBlocker
                                           "It is running right now (" + string.Join(", ", running) + ") outside the box. Close it and open it again to start it isolated.");
                 MessageBox.Show(this, msg, L.T("العزل التلقائي", "Auto-isolation"), MessageBoxButtons.OK, running != null && running.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information,
                                 MessageBoxDefaultButton.Button1, L.Ar ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0);
+                if (!on) OfferCloseBox();
             }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        /// A program that is already open stays in the box until it closes. Offer to close what's running there now.
+        void OfferCloseBox()
+        {
+            int n = 0; try { n = Isolation.BoxPids(Isolation.SandboxieDir()).Count; } catch { }
+            if (n == 0) return;
+            if (Confirm(L.T($"فيه {n} برنامج لسه مفتوح جوه الصندوق، وهيفضل معزول لحد ما يتقفل.\nأقفلهم دلوقتي عشان لما تفتحهم تاني يشتغلوا عادي؟ (احفظ شغلك الأول)",
+                            $"{n} program(s) are still running inside the box and stay isolated until closed.\nClose them now so they start normally next time? (save your work first)")))
+                Task.Run(() => Isolation.TerminateBox()).ContinueWith(t => { FillAuto(); Status(L.T("✔ اتقفل كل اللي كان شغال جوه الصندوق.", "✔ Everything running in the box was closed.")); }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
         // ---------------------------------------------------------------- updates
@@ -464,7 +483,7 @@ namespace NetBlocker
                 }, true);
             }
             else
-                SetAutoIsolate(() => list.SelectMany(a => Isolation.ExistingForApp(a.Folder)).ToList(), false);
+                SetAutoIsolate(() => list.SelectMany(a => Isolation.AllForApp(a.Folder)).ToList(), false);
         }
 
         void AutoIsolateExes(IEnumerable<string> exes, bool on)

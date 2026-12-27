@@ -313,6 +313,65 @@ namespace NetBlocker
 
         static string Q(string v) => v.Contains(" ") ? "\"" + v + "\"" : v;
 
+        /// Deletes every stored copy of a value, whatever case / quotes / trailing backslash Sandboxie kept it with.
+        static void DeleteAll(string dir, string setting, string value)
+        {
+            for (int round = 0; round < 3; round++)
+            {
+                var hits = Query(dir, setting).Where(v => v.Equals(value.Trim().Trim('"').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)).ToList();
+                if (hits.Count == 0) return;
+                foreach (var h in hits)
+                    foreach (var form in new[] { h, h + "\\" }.Distinct())
+                        try { SbieChecked(dir, $"delete {Box} {setting} {Q(form)}"); } catch { }
+            }
+        }
+
+        /// Everything in the box that isolates a program from this folder: our own records AND whatever Sandboxie has
+        /// (entries made by older versions, by hand, or with different letter case).
+        public static List<ForcedItem> AllForApp(string folder)
+        {
+            var res = ExistingForApp(folder);
+            var dir = SandboxieDir(); if (dir == null || string.IsNullOrEmpty(folder) || Installed.IsTooBroad(folder)) return res;
+            string f0 = folder.TrimEnd('\\');
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { foreach (var e in Firewall.ExesIn(f0).Take(3000)) names.Add(System.IO.Path.GetFileName(e)); } catch { }
+            try
+            {
+                foreach (var v in Query(dir, "ForceProcess"))
+                    if (names.Contains(System.IO.Path.GetFileName(v)) && !res.Any(r => !r.IsFolder && r.SbieValue.Equals(System.IO.Path.GetFileName(v), StringComparison.OrdinalIgnoreCase)))
+                        res.Add(new ForcedItem { Path = System.IO.Path.Combine(f0, System.IO.Path.GetFileName(v)) });
+                foreach (var v in Query(dir, "ForceFolder"))
+                    if ((v.Equals(f0, StringComparison.OrdinalIgnoreCase) || v.StartsWith(f0 + "\\", StringComparison.OrdinalIgnoreCase)) && !res.Any(r => r.IsFolder && r.SbieValue.Equals(v, StringComparison.OrdinalIgnoreCase)))
+                        res.Add(new ForcedItem { IsFolder = true, Path = v });
+            }
+            catch (Exception ex) { Store.Log("AllForApp: " + ex.Message); }
+            return res;
+        }
+
+        /// Closes everything running in the Hunter Block box, so programs no longer isolated start normally next time.
+        public static void TerminateBox()
+        {
+            var dir = SandboxieDir(); if (dir == null) return;
+            try { Process.Start(new ProcessStartInfo(Path.Combine(dir, "Start.exe"), $"/box:{Box} /terminate") { UseShellExecute = false, CreateNoWindow = true })?.WaitForExit(15000); }
+            catch (Exception ex) { Store.Log("terminate box: " + ex.Message); }
+        }
+
+        /// Removes EVERY ForceProcess / ForceFolder from the Hunter Block box (not only the ones we recorded).
+        public static int RemoveAllIsolation()
+        {
+            var dir = SandboxieDir() ?? throw new SbieException(L.T("Sandboxie مش متثبت.", "Sandboxie is not installed."));
+            int n = 0;
+            foreach (var set in new[] { "ForceProcess", "ForceFolder" })
+                foreach (var v in Query(dir, set).ToList()) { DeleteAll(dir, set, v); n++; }
+            try { File.Delete(ForcedFile); } catch { }
+            cache = null;
+            Reload(dir);
+            var left = Query(dir, "ForceProcess").Count + Query(dir, "ForceFolder").Count;
+            if (left > 0) throw new SbieException(L.T($"فاضل {left} إعداد ماتشالش من Sandboxie. لو Sandboxie-Plus مفتوح، اقفله وجرّب تاني.", $"{left} setting(s) could not be removed. If Sandboxie-Plus is open, close it and try again."));
+            Activity.Add(Activity.Info, "Hunter Block", L.T($"اتشال كل العزل التلقائي ({n} إعداد).", $"All auto-isolation removed ({n} setting(s))."));
+            return n;
+        }
+
         /// Programs whose shortcuts (Start menu / desktop) point inside this folder: the exes people actually launch.
         public static List<string> LauncherExes(string folder)
         {
@@ -381,7 +440,7 @@ namespace NetBlocker
             foreach (var it in items)
             {
                 // never list the same value twice
-                if (Query(dir, it.SbieName).Contains(it.SbieValue)) SbieChecked(dir, $"delete {Box} {it.SbieName} {Q(it.SbieValue)}");
+                DeleteAll(dir, it.SbieName, it.SbieValue);
                 saved.RemoveAll(x => x.ToString().Equals(it.ToString(), StringComparison.OrdinalIgnoreCase));
                 if (on) { SbieChecked(dir, $"append {Box} {it.SbieName} {Q(it.SbieValue)}"); saved.Add(it); }
             }
