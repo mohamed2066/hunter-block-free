@@ -197,7 +197,7 @@ namespace NetBlocker
         bool busy;
 
         public static string StartPage;
-        public static bool Demo;
+        public static bool Demo, DemoChoose;
         public MainForm()
         {
             L.Ar = Store.Lang != "en";
@@ -222,7 +222,10 @@ namespace NetBlocker
             };
             if (!wheelInstalled) { try { Application.AddMessageFilter(new WheelFilter()); } catch { } wheelInstalled = true; }
             BuildUI();
-            Shown += (s, e) => { if (Demo) { LoadDemo(); return; } RefreshAll(); BeginInvoke((Action)(() => { try { CheckFirewallOnStart(); } catch (Exception ex) { Store.Log("startup: " + ex.Message); } })); AutoUpdateCheck(); Task.Run(() => Isolation.RefreshBoxSettings()); };
+            Shown += (s, e) => { if (Demo) { LoadDemo(); if (DemoChoose) BeginInvoke((Action)(() => ChooseIsolation(new List<Isolation.ForcedItem> {
+                new Isolation.ForcedItem { Path = @"C:\Program Files\Adobe\Acrobat DC\Acrobat\Acrobat.exe" },
+                new Isolation.ForcedItem { Path = @"C:\Program Files\Adobe\Acrobat DC\Acrobat\acrodist.exe" },
+                new Isolation.ForcedItem { Path = @"C:\Program Files\Adobe\Acrobat DC\Acrobat\launcher.exe" } }))); return; } RefreshAll(); BeginInvoke((Action)(() => { try { CheckFirewallOnStart(); } catch (Exception ex) { Store.Log("startup: " + ex.Message); } })); AutoUpdateCheck(); Task.Run(() => Isolation.RefreshBoxSettings()); };
         }
 
         // ---------------------------------------------------------------- layout
@@ -1041,6 +1044,7 @@ namespace NetBlocker
                 var pg = args.FirstOrDefault(a => a.StartsWith("--page="));
                 if (pg != null) MainForm.StartPage = pg.Substring(7);
                 MainForm.Demo = args.Any(a => a == "--demo");
+                MainForm.DemoChoose = MainForm.Demo && args.Any(a => a == "--demo-choose");
                 if (!MainForm.Demo) try { Options.MigrateOnlySelected(); } catch { }
                 Application.Run(new MainForm());
             }

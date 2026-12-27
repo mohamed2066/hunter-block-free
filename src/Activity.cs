@@ -200,6 +200,44 @@ namespace NetBlocker
 
         public class SbieException : Exception { public SbieException(string m) : base(m) { } }
 
+        // Sandboxie's ForceProcess matches a FILE NAME anywhere on the PC. Forcing one of these would isolate far more
+        // than the chosen program: every program with that name, or (explorer.exe, svchost.exe ...) everything Windows starts.
+        static readonly HashSet<string> SharedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "explorer.exe","svchost.exe","cmd.exe","powershell.exe","pwsh.exe","conhost.exe","dllhost.exe","rundll32.exe","msiexec.exe",
+            "taskhostw.exe","runtimebroker.exe","sihost.exe","ctfmon.exe","winlogon.exe","services.exe","lsass.exe","csrss.exe","wininit.exe",
+            "smss.exe","userinit.exe","wscript.exe","cscript.exe","mshta.exe","regsvr32.exe","searchhost.exe","startmenuexperiencehost.exe",
+            "shellexperiencehost.exe","applicationframehost.exe","java.exe","javaw.exe","python.exe","pythonw.exe","node.exe","electron.exe",
+            "setup.exe","install.exe","installer.exe","update.exe","updater.exe","uninstall.exe","uninst.exe","launcher.exe","helper.exe",
+            "app.exe","start.exe","run.exe","main.exe","service.exe","crashpad_handler.exe" };
+
+        /// null when the item isolates only the chosen program; otherwise why it would isolate other programs too.
+        public static string WhyUnsafe(ForcedItem it)
+        {
+            if (it == null || string.IsNullOrWhiteSpace(it.Path)) return L.T("مسار فاضي", "empty path");
+            if (it.IsFolder)
+            {
+                if (Installed.IsTooBroad(it.Path) || Installed.IsSystemPath(it.Path.TrimEnd('\\') + "\\"))
+                    return L.T("فولدر عام فيه برامج كتير", "a shared folder with many programs");
+                return null;
+            }
+            if (Installed.IsSystemPath(it.Path)) return L.T("ملف من ويندوز نفسه — هيعزل الويندوز كله", "a Windows file — would isolate Windows itself");
+            if (SharedNames.Contains(System.IO.Path.GetFileName(it.Path)))
+                return L.T("اسم الملف ده مشترك بين برامج كتير، فكلهم هيتعزلوا", "this file name is shared by many programs; all of them would be isolated");
+            return null;
+        }
+
+        /// Removes from the box anything an older version (or a mistake) added that isolates more than the chosen program.
+        public static List<ForcedItem> RemoveUnsafe()
+        {
+            var bad = Forced().Where(f => WhyUnsafe(f) != null).ToList();
+            if (bad.Count == 0) return bad;
+            try { Apply(bad, false); }
+            catch (Exception ex) { Store.Log("remove unsafe isolation: " + ex.Message); return new List<ForcedItem>(); }
+            Activity.Add(Activity.Info, "Hunter Block", L.T("اتشال من العزل التلقائي لأنه كان بيعزل برامج تانية: ", "Removed from auto-isolation because it isolated other programs too: ")
+                + string.Join(", ", bad.Select(b => b.SbieValue)));
+            return bad;
+        }
+
         static List<ForcedItem> cache; static DateTime cacheTime;
 
         public static List<ForcedItem> Forced()
@@ -332,6 +370,11 @@ namespace NetBlocker
         /// Adds or removes items in the NetBlocker box, then reads the config back. Throws if anything did not stick.
         public static void Apply(List<ForcedItem> items, bool on)
         {
+            if (on)
+            {
+                var bad = items.Where(i => WhyUnsafe(i) != null).ToList();
+                if (bad.Count > 0) throw new SbieException(L.T("مش هينفع يتعزل لوحده: ", "Can't be isolated on its own: ") + string.Join(", ", bad.Select(b => b.SbieValue + " (" + WhyUnsafe(b) + ")")));
+            }
             var dir = SandboxieDir() ?? throw new SbieException(L.T("Sandboxie-Plus مش متثبت.", "Sandboxie-Plus is not installed."));
             ConfigureBoxChecked(dir);
             var saved = Forced();
@@ -463,6 +506,7 @@ namespace NetBlocker
         public static void RefreshBoxSettings()
         {
             var dir = SandboxieDir(); if (dir == null || Forced().Count == 0) return;
+            try { RemoveUnsafe(); } catch (Exception ex) { Store.Log("remove unsafe isolation: " + ex.Message); }
             try { ConfigureBoxChecked(dir); Reload(dir); } catch (Exception ex) { Store.Log("Sandboxie settings refresh: " + ex.Message); }
         }
 

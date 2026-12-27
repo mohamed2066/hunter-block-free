@@ -452,13 +452,17 @@ namespace NetBlocker
         {
             var list = apps.ToList(); if (list.Count == 0) return;
             if (on)
+            {
+                var chosen = ChooseIsolation(list.SelectMany(a => Isolation.ItemsForApp(a.Folder, a.MainExe)).ToList());
+                if (chosen == null || chosen.Count == 0) return;
                 SetAutoIsolate(() =>
                 {
                     // replace whatever an older version added for these apps (e.g. 2.2.1 forced the whole folder)
                     var old = list.SelectMany(a => Isolation.ExistingForApp(a.Folder)).ToList();
                     if (old.Count > 0) Isolation.Apply(old, false);
-                    return list.SelectMany(a => Isolation.ItemsForApp(a.Folder, a.MainExe)).ToList();
+                    return chosen;
                 }, true);
+            }
             else
                 SetAutoIsolate(() => list.SelectMany(a => Isolation.ExistingForApp(a.Folder)).ToList(), false);
         }
@@ -466,8 +470,52 @@ namespace NetBlocker
         void AutoIsolateExes(IEnumerable<string> exes, bool on)
         {
             var list = exes.Where(x => !string.IsNullOrEmpty(x)).ToList(); if (list.Count == 0) return;
+            if (on)
+            {
+                var chosen = ChooseIsolation(list.SelectMany(Isolation.ItemsForExe).ToList());
+                if (chosen == null || chosen.Count == 0) return;
+                SetAutoIsolate(() => chosen, true);
+                return;
+            }
             SetAutoIsolate(() => on ? list.SelectMany(Isolation.ItemsForExe).ToList()
                                     : Isolation.Forced().Where(f => !f.IsFolder && list.Any(x => string.Equals(Path.GetFileName(x), f.SbieValue, StringComparison.OrdinalIgnoreCase))).ToList(), on);
+        }
+
+        /// Lets the user tick exactly which programs get auto-isolated. Items that would isolate other programs can't be ticked.
+        List<Isolation.ForcedItem> ChooseIsolation(List<Isolation.ForcedItem> items)
+        {
+            items = items.GroupBy(i => (i.IsFolder ? "D|" : "P|") + i.SbieValue, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            if (items.Count == 0) { Status(L.T("مالقيتش ملف تشغيل للبرنامج ده.", "No program file found for this app.")); return null; }
+            using (var f = new Form { Text = L.T("اختار البرامج اللي تتعزل", "Choose what to isolate"), FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
+                                      MinimizeBox = false, MaximizeBox = false, ClientSize = new Size(Theme.Px(680), Theme.Px(400)), BackColor = Theme.Card, ForeColor = Theme.Text,
+                                      RightToLeft = RightToLeft, RightToLeftLayout = L.Ar, Font = Theme.F(10f) })
+            {
+                var lbl = new Label { Dock = DockStyle.Top, Height = Theme.Px(70), Padding = new Padding(Theme.Px(14), Theme.Px(10), Theme.Px(14), 0), ForeColor = Theme.Text,
+                    Text = L.T("علّم على البرامج اللي عايزها تشتغل معزولة بس. أي برنامج مش متعلّم عليه هيشتغل عادي بره الصندوق.\nالحاجات اللي عليها ⚠ مش مسموحة لأنها هتعزل برامج تانية كتير معاها.",
+                               "Tick only the programs you want isolated. Anything unticked runs normally outside the box.\nItems marked ⚠ can't be ticked: they would isolate many other programs too.") };
+                var clb = new CheckedListBox { Dock = DockStyle.Fill, BackColor = Theme.Row, ForeColor = Theme.Text, BorderStyle = BorderStyle.None, CheckOnClick = true, IntegralHeight = false, RightToLeft = RightToLeft.No };
+                var reasons = new List<string>();
+                foreach (var it in items)
+                {
+                    var why = Isolation.WhyUnsafe(it); reasons.Add(why);
+                    string label = (it.IsFolder ? "📁 " : "⚙ ") + (it.IsFolder ? it.Path : System.IO.Path.GetFileName(it.Path) + "   —   " + it.Path) + (why != null ? "   ⚠ " + why : "");
+                    clb.Items.Add(label, why == null && (items.Count == 1 || !it.IsFolder));
+                }
+                clb.ItemCheck += (s, e) => { if (e.NewValue == CheckState.Checked && reasons[e.Index] != null) e.NewValue = CheckState.Unchecked; };
+                var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Theme.Px(52), BackColor = Theme.Card, FlowDirection = L.Ar ? FlowDirection.LeftToRight : FlowDirection.RightToLeft, Padding = new Padding(Theme.Px(10)) };
+                var ok = new Button { Text = L.T("اعزل المتعلّم عليه", "Isolate ticked"), DialogResult = DialogResult.OK, AutoSize = true, Height = Theme.Px(34), BackColor = Theme.Accent, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+                var cancel = new Button { Text = L.T("إلغاء", "Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, Height = Theme.Px(34), BackColor = Theme.Neutral, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat };
+                bar.Controls.AddRange(new Control[] { ok, cancel });
+                var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Theme.Px(14), 0, Theme.Px(14), 0), BackColor = Theme.Card };
+                pad.Controls.Add(clb);
+                f.Controls.Add(pad); f.Controls.Add(bar); f.Controls.Add(lbl);
+                f.AcceptButton = ok; f.CancelButton = cancel;
+                if (f.ShowDialog(this) != DialogResult.OK) return null;
+                var res = new List<Isolation.ForcedItem>();
+                for (int i = 0; i < items.Count; i++) if (clb.GetItemChecked(i) && reasons[i] == null) res.Add(items[i]);
+                if (res.Count == 0) Status(L.T("ماتعلّمش على أي برنامج، فمحدش اتعزل.", "Nothing ticked, nothing isolated."));
+                return res;
+            }
         }
 
         string PickExe()
