@@ -432,7 +432,7 @@ namespace NetBlocker
             }
 
             sb.AppendLine("SandMan/SbieCtrl " + L.T("شغال: ", "running: ") + (SandboxieUiRunning() ? "✔" : "✖  " + L.T("(البرواز الأحمر مش هيظهر من غيره)", "(no red border without it)")));
-            foreach (var set in new[] { "ForceProcess", "ForceFolder", "BorderColor", "BoxNameTitle", "Enabled", "OpenPrintSpooler", "AllowSpoolerPrintToFile", "OpenFilePath" })
+            foreach (var set in new[] { "ForceProcess", "ForceFolder", "BorderColor", "BoxNameTitle", "Enabled", "OpenPrintSpooler", "AllowSpoolerPrintToFile", "OpenFilePath", "SpecialImages" })
             {
                 try { sb.AppendLine($"SbieIni query {Box} {set}: " + string.Join(" | ", Query(dir, set))); }
                 catch (Exception ex) { sb.AppendLine($"SbieIni query {Box} {set}: ⚠ " + ex.Message.Replace("\n", " ")); }
@@ -491,6 +491,13 @@ namespace NetBlocker
             SbieChecked(dir, $"set {Box} BorderColor #FF3B3B,on,6");
             // no "SBIE1307 Program cannot access the Internet" pop-ups: blocking the internet is the point of this box
             SbieChecked(dir, $"set {Box} NotifyInternetAccessDenied n");
+            // Acrobat's newer tools (Compare Files, Combine, the Tools pane) run in AcroCEF.exe / RdrCEF.exe, which are
+            // Chromium-based. Sandboxie must treat them as Chromium or they quit at once and Acrobat falls back to its start page.
+            foreach (var img in new[] { "chrome,AcroCEF.exe", "chrome,RdrCEF.exe" })
+            {
+                try { SbieChecked(dir, $"delete {Box} SpecialImages {img}"); } catch { }
+                try { SbieChecked(dir, $"append {Box} SpecialImages {img}"); } catch (Exception ex) { Store.Log("SpecialImages " + img + ": " + ex.Message); }
+            }
             // printing goes through the Windows print spooler (outside the box), so the internet stays blocked
             // AllowSpoolerPrintToFile: "Microsoft Print to PDF" / "Adobe PDF" / XPS write the file through the spooler
             // the app writes the spool data (EMF/XPS) into spool\PRINTERS; if that write lands inside the box
